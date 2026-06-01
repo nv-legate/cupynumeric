@@ -21,11 +21,31 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <optional>
 #include <tuple>
-#include <chrono>
 #include <iostream>
 
 namespace black_scholes {
+
+struct Config {
+  std::uint64_t benchmark{10};
+  std::uint64_t N{100};
+  std::uint64_t precision{32};
+};
+
+class CuPyNumericTimer {
+ public:
+  void start() { start_time_ = legate::timing::measure_microseconds(); }
+
+  [[nodiscard]] double stop()
+  {
+    auto end_time = legate::timing::measure_microseconds();
+    return static_cast<double>(end_time.value() - start_time_->value()) / 1000.0;
+  }
+
+ private:
+  std::optional<legate::timing::Time> start_time_{};
+};
 
 [[nodiscard]] cupynumeric::NDArray zero(const legate::Type& ft)
 {
@@ -64,12 +84,6 @@ namespace black_scholes {
     throw std::runtime_error("Unsupported type");
   }
 }
-
-struct Config {
-  std::uint64_t benchmark{10};
-  std::uint64_t N{100};
-  std::uint64_t precision{32};
-};
 
 [[nodiscard]] cupynumeric::NDArray generate_random(std::uint64_t N,
                                                    float min,
@@ -136,36 +150,29 @@ initialize(std::uint64_t N, const legate::Type& ft)
   return {exp_rt, exp_rt};
 }
 
-void run_black_scholes(const Config& config)
+[[nodiscard]] legate::Type get_type(const Config& config)
 {
-  const auto ft = [&config]() {
-    if (config.precision == 16) {
-      return legate::float16();
-    } else if (config.precision == 32) {
-      return legate::float32();
-    } else if (config.precision == 64) {
-      return legate::float64();
-    } else {
-      throw std::runtime_error("Unsupported precision");
-    }
-  }();
+  if (config.precision == 16) {
+    return legate::float16();
+  } else if (config.precision == 32) {
+    return legate::float32();
+  } else if (config.precision == 64) {
+    return legate::float64();
+  } else {
+    throw std::runtime_error("Unsupported precision");
+  }
+}
 
-  const auto N         = config.N;
-  auto start_total     = std::chrono::high_resolution_clock::now();
-  auto start_init      = std::chrono::high_resolution_clock::now();
+// Runs a single Black-Scholes iteration and returns the elapsed time in milliseconds.
+[[nodiscard]] double run_black_scholes(const Config& config)
+{
+  const auto ft = get_type(config);
+
+  CuPyNumericTimer timer{};
+  timer.start();
   auto [S, X, T, R, V] = initialize(config.N * 1000, ft);
-  auto stop_init       = std::chrono::high_resolution_clock::now();
-  auto duration_init =
-    std::chrono::duration_cast<std::chrono::microseconds>(stop_init - start_init).count();
-  auto start_bs = std::chrono::high_resolution_clock::now();
-  auto _        = black_scholes(S, X, T, R, V, ft);
-  auto stop_bs  = std::chrono::high_resolution_clock::now();
-  auto duration_bs =
-    std::chrono::duration_cast<std::chrono::microseconds>(stop_bs - start_bs).count();
-  auto stop_total = std::chrono::high_resolution_clock::now();
-  auto duration_total =
-    std::chrono::duration_cast<std::chrono::microseconds>(stop_total - start_total).count();
-  return;
+  auto _               = black_scholes(S, X, T, R, V, ft);
+  return timer.stop();
 }
 
 }  // namespace black_scholes
@@ -184,20 +191,20 @@ int main(int argc, char** argv)
     .add_option_int("--precision", config.precision)
     .parse_command_line(argc, argv);
 
-  auto total_time = 0;
-  int num_runs    = config.benchmark;
+  double total_time = 0.0;
+  int num_runs      = config.benchmark;
 
   for (int i = 0; i < num_runs; ++i) {
-    auto start = std::chrono::high_resolution_clock::now();
-    black_scholes::run_black_scholes(config);
-    auto stop     = std::chrono::high_resolution_clock::now();
-    auto duration = std::chrono::duration_cast<std::chrono::microseconds>(stop - start).count();
+    auto duration = black_scholes::run_black_scholes(config);
+    // Skip the first run as warm-up.
     if (i > 0) {
       total_time += duration;
     }
   }
 
-  std::cout << "Average time: " << total_time / (num_runs - 1) << " microseconds" << std::endl;
+  if (num_runs > 1) {
+    std::cout << "Average time: " << total_time / (num_runs - 1) << " ms" << std::endl;
+  }
 
   return legate::finish();
 }
