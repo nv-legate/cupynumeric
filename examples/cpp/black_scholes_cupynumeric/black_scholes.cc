@@ -25,7 +25,7 @@
 #include <chrono>
 #include <iostream>
 
-namespace bs {
+namespace black_scholes {
 
 [[nodiscard]] cupynumeric::NDArray zero(const legate::Type& ft)
 {
@@ -144,21 +144,18 @@ void run_black_scholes(const Config& config)
   auto stop_init       = std::chrono::high_resolution_clock::now();
   auto duration_init =
     std::chrono::duration_cast<std::chrono::microseconds>(stop_init - start_init).count();
-  std::cout << "\tInit time: " << duration_init << " microseconds" << std::endl;
   auto start_bs = std::chrono::high_resolution_clock::now();
   auto _        = black_scholes(S, X, T, R, V, ft);
   auto stop_bs  = std::chrono::high_resolution_clock::now();
   auto duration_bs =
     std::chrono::duration_cast<std::chrono::microseconds>(stop_bs - start_bs).count();
-  std::cout << "\tBlack-scholes time: " << duration_bs << " microseconds" << std::endl;
   auto stop_total = std::chrono::high_resolution_clock::now();
   auto duration_total =
     std::chrono::duration_cast<std::chrono::microseconds>(stop_total - start_total).count();
-  std::cout << "Total time: " << duration_total << " microseconds" << std::endl;
   return;
 }
 
-}  // namespace bs
+}  // namespace black_scholes
 
 int main(int argc, char** argv)
 {
@@ -166,7 +163,7 @@ int main(int argc, char** argv)
 
   cupynumeric::initialize(argc, argv);
 
-  bs::Config config{};
+  black_scholes::Config config{};
 
   Realm::CommandLineParser cp;
   cp.add_option_int("--num", config.N).parse_command_line(argc, argv);
@@ -176,7 +173,7 @@ int main(int argc, char** argv)
 
   for (int i = 0; i < num_runs; ++i) {
     auto start = std::chrono::high_resolution_clock::now();
-    bs::run_black_scholes(config);
+    black_scholes::run_black_scholes(config);
     auto stop     = std::chrono::high_resolution_clock::now();
     auto duration = std::chrono::duration_cast<std::chrono::microseconds>(stop - start).count();
     if (i > 0) {
