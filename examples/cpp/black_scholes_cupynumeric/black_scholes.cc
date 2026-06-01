@@ -27,21 +27,14 @@
 
 namespace bs {
 
-[[nodiscard]] cupynumeric::NDArray inverse(const cupynumeric::NDArray& x, const legate::Type& ft)
+[[nodiscard]] cupynumeric::NDArray zero(const legate::Type& ft)
 {
-  // Note: not optimizing with scalar storage, but it doesn't matter for fast-path
-  return cupynumeric::full({1}, legate::Scalar((float)1.0, ft)) / x;
+  return cupynumeric::full({1}, legate::Scalar((float)0.0, ft));
 }
 
-[[nodiscard]] cupynumeric::NDArray oneminusarray(const cupynumeric::NDArray& x,
-                                                 const legate::Type& ft)
+[[nodiscard]] cupynumeric::NDArray one(const legate::Type& ft)
 {
-  return cupynumeric::full({1}, legate::Scalar((float)1.0, ft)) - x;
-}
-
-[[nodiscard]] cupynumeric::NDArray gtzero(const cupynumeric::NDArray& x, const legate::Type& ft)
-{
-  return x > legate::Scalar((float)0.0, ft);
+  return cupynumeric::full({1}, legate::Scalar((float)1.0, ft));
 }
 
 [[nodiscard]] legate::Scalar negate(const legate::Scalar& x, const legate::Type& ft)
@@ -112,15 +105,14 @@ initialize(std::uint64_t N, const legate::Type& ft)
   auto A5       = legate::Scalar((float)1.330274429, ft);
   auto RSQRT2PI = legate::Scalar((float)0.39894228040143267793994605993438, ft);
 
-  auto K = inverse(
-    cupynumeric::abs(d) * legate::Scalar((float)0.2316419, ft) + legate::Scalar((float)1.0, ft),
-    ft);
+  auto K = one(ft) / (cupynumeric::abs(d) * legate::Scalar((float)0.2316419, ft) +
+                      legate::Scalar((float)1.0, ft));
 
   // Note: had to perform different ordering of operations to satisfy operator method arguments
   auto cnd = cupynumeric::exp(d * d * legate::Scalar((float)-0.5, ft)) *
              (K * (K * (K * (K * (K * A5 + A4) + A3) + A2) + A1)) * RSQRT2PI;
 
-  return cupynumeric::where(gtzero(d, ft), oneminusarray(cnd, ft), cnd);
+  return cupynumeric::where(d > zero(ft), one(ft) - cnd, cnd);
 }
 
 [[nodiscard]] std::tuple<cupynumeric::NDArray, cupynumeric::NDArray> black_scholes(
@@ -138,7 +130,7 @@ initialize(std::uint64_t N, const legate::Type& ft)
   auto cnd_d2      = cnd(d2, ft);
   auto exp_rt      = cupynumeric::exp(T * (negate(R, ft)));
   auto call_result = S * cnd_d1 - X * exp_rt * cnd_d2;
-  auto put_result  = X * exp_rt * (oneminusarray(cnd_d2, ft)) - S * (oneminusarray(cnd_d1, ft));
+  auto put_result  = X * exp_rt * (one(ft) - cnd_d2) - S * (one(ft) - cnd_d1);
   return {exp_rt, exp_rt};
 }
 
