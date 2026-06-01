@@ -66,7 +66,9 @@ namespace black_scholes {
 }
 
 struct Config {
+  std::uint64_t benchmark{10};
   std::uint64_t N{100};
+  std::uint64_t precision{32};
 };
 
 [[nodiscard]] cupynumeric::NDArray generate_random(std::uint64_t N,
@@ -136,7 +138,18 @@ initialize(std::uint64_t N, const legate::Type& ft)
 
 void run_black_scholes(const Config& config)
 {
-  const auto ft        = legate::float32();
+  const auto ft = [&config]() {
+    if (config.precision == 16) {
+      return legate::float16();
+    } else if (config.precision == 32) {
+      return legate::float32();
+    } else if (config.precision == 64) {
+      return legate::float64();
+    } else {
+      throw std::runtime_error("Unsupported precision");
+    }
+  }();
+
   const auto N         = config.N;
   auto start_total     = std::chrono::high_resolution_clock::now();
   auto start_init      = std::chrono::high_resolution_clock::now();
@@ -166,10 +179,13 @@ int main(int argc, char** argv)
   black_scholes::Config config{};
 
   Realm::CommandLineParser cp;
-  cp.add_option_int("--num", config.N).parse_command_line(argc, argv);
+  cp.add_option_int("--benchmark", config.benchmark)
+    .add_option_int("--num", config.N)
+    .add_option_int("--precision", config.precision)
+    .parse_command_line(argc, argv);
 
   auto total_time = 0;
-  int num_runs    = 10;
+  int num_runs    = config.benchmark;
 
   for (int i = 0; i < num_runs; ++i) {
     auto start = std::chrono::high_resolution_clock::now();
