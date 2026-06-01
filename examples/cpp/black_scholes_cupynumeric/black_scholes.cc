@@ -147,7 +147,7 @@ initialize(std::uint64_t N, const legate::Type& ft)
   auto exp_rt      = cupynumeric::exp(T * (negate(R, ft)));
   auto call_result = S * cnd_d1 - X * exp_rt * cnd_d2;
   auto put_result  = X * exp_rt * (one(ft) - cnd_d2) - S * (one(ft) - cnd_d1);
-  return {exp_rt, exp_rt};
+  return {call_result, put_result};
 }
 
 [[nodiscard]] legate::Type get_type(const Config& config)
