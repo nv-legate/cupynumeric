@@ -14,9 +14,30 @@
 #
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 
+def import_ufunc_module() -> Any:
+    return pytest.importorskip("cupynumeric._lib.ufunc")
+
+
 def test_private_ufunc_module_importable() -> None:
-    module = pytest.importorskip("cupynumeric._lib.ufunc")
+    module = import_ufunc_module()
     assert module._is_available() is True
+
+
+def test_native_array_handle_is_private_boundary_type() -> None:
+    module = import_ufunc_module()
+
+    assert module._native_array_handle_kind() == "NativeArrayHandle"
+    assert module._NativeArrayHandle.__name__ == "_NativeArrayHandle"
+    with pytest.raises(TypeError):
+        module._NativeArrayHandle()
+
+
+if __name__ == "__main__":
+    import sys
+
+    sys.exit(pytest.main(sys.argv))

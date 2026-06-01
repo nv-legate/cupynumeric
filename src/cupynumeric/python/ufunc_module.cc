@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+#include "cupynumeric/python/native_array_handle.h"
+
 #include <nanobind/nanobind.h>
 
 namespace nb = nanobind;
@@ -21,5 +23,7 @@ namespace nb = nanobind;
 NB_MODULE(ufunc, module)
 {
   module.doc() = "Private cuPyNumeric native ufunc extension.";
+  nb::class_<cupynumeric::python::NativeArrayHandle>(module, "_NativeArrayHandle");
   module.def("_is_available", []() { return true; });
+  module.def("_native_array_handle_kind", []() { return "NativeArrayHandle"; });
 }
