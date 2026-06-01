@@ -1,4 +1,4 @@
-/* Copyright 2024 NVIDIA Corporation
+/* Copyright 2026 NVIDIA Corporation
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -25,60 +25,6 @@
 #include <chrono>
 #include <iostream>
 
-#define CUPYNUMERIC_UOP_EXP 17
-#define CUPYNUMERIC_UOP_SQRT 45
-#define CUPYNUMERIC_UOP_LOG 28
-#define CUPYNUMERIC_BINOP_SUBTRACT 35
-#define CUPYNUMERIC_BINOP_GT 13
-
-namespace cupynumeric {
-
-[[nodiscard]] NDArray unary_op(std::int32_t op_code,
-                               NDArray input,
-                               const std::vector<legate::Scalar>& extra_args = {})
-{
-  auto runtime = CuPyNumericRuntime::get_runtime();
-  auto out     = runtime->create_array(input.shape(), input.type());
-  out.unary_op(static_cast<int32_t>(op_code), std::move(input), extra_args);
-  return out;
-}
-
-[[nodiscard]] NDArray exp(const NDArray& x) { return unary_op(CUPYNUMERIC_UOP_EXP, std::move(x)); }
-
-[[nodiscard]] NDArray sqrt(const NDArray& x)
-{
-  return unary_op(CUPYNUMERIC_UOP_SQRT, std::move(x));
-}
-
-[[nodiscard]] NDArray log(const NDArray& x) { return unary_op(CUPYNUMERIC_UOP_LOG, x); }
-
-[[nodiscard]] NDArray binary_op(std::int32_t op_code, NDArray rhs1, NDArray rhs2)
-{
-  auto out_shape = [&]() {
-    if (rhs1.size() > rhs2.size()) {
-      return rhs1.shape();
-    } else {
-      return rhs2.shape();
-    }
-  }();
-  auto runtime = CuPyNumericRuntime::get_runtime();
-  auto out     = runtime->create_array(out_shape, rhs1.type());
-  out.binary_op(static_cast<int32_t>(op_code), std::move(rhs1), std::move(rhs2));
-  return out;
-}
-
-[[nodiscard]] NDArray subtract(const NDArray& x, const NDArray& y)
-{
-  return binary_op(CUPYNUMERIC_BINOP_SUBTRACT, x, y);
-}
-
-[[nodiscard]] NDArray gt(const NDArray& x, const NDArray& y)
-{
-  return binary_op(CUPYNUMERIC_BINOP_GT, x, y);
-}
-
-}  // namespace cupynumeric
-
 namespace bs {
 
 [[nodiscard]] cupynumeric::NDArray inverse(const cupynumeric::NDArray& x, const legate::Type& ft)
@@ -90,12 +36,12 @@ namespace bs {
 [[nodiscard]] cupynumeric::NDArray oneminusarray(const cupynumeric::NDArray& x,
                                                  const legate::Type& ft)
 {
-  return cupynumeric::subtract(cupynumeric::full({1}, legate::Scalar((float)1.0, ft)), x);
+  return cupynumeric::full({1}, legate::Scalar((float)1.0, ft)) - x;
 }
 
 [[nodiscard]] cupynumeric::NDArray gtzero(const cupynumeric::NDArray& x, const legate::Type& ft)
 {
-  return cupynumeric::gt(x, cupynumeric::full({1}, legate::Scalar((float)0.0, ft)));
+  return x > legate::Scalar((float)0.0, ft);
 }
 
 [[nodiscard]] legate::Scalar negate(const legate::Scalar& x, const legate::Type& ft)
@@ -187,13 +133,12 @@ initialize(std::uint64_t N, const legate::Type& ft)
 {
   auto sqrt_t      = cupynumeric::sqrt(T);
   auto d1          = cupynumeric::log(S / X) + (T * square_half_add(V, R, ft)) / (sqrt_t * V);
-  auto d2          = subtract(d1, sqrt_t * V);
+  auto d2          = d1 - sqrt_t * V;
   auto cnd_d1      = cnd(d1, ft);
   auto cnd_d2      = cnd(d2, ft);
   auto exp_rt      = cupynumeric::exp(T * (negate(R, ft)));
-  auto call_result = subtract(S * cnd_d1, X * exp_rt * cnd_d2);
-  auto put_result =
-    subtract(X * exp_rt * (oneminusarray(cnd_d2, ft)), S * (oneminusarray(cnd_d1, ft)));
+  auto call_result = S * cnd_d1 - X * exp_rt * cnd_d2;
+  auto put_result  = X * exp_rt * (oneminusarray(cnd_d2, ft)) - S * (oneminusarray(cnd_d1, ft));
   return {exp_rt, exp_rt};
 }
 

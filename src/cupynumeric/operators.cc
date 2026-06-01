@@ -87,9 +87,25 @@ NDArray binary_op(BinaryOpCode op_code, NDArray rhs1, NDArray rhs2, std::optiona
 
 NDArray abs(NDArray input) { return unary_op(UnaryOpCode::ABSOLUTE, std::move(input)); }
 
+NDArray exp(NDArray input) { return unary_op(UnaryOpCode::EXP, std::move(input)); }
+
+NDArray sqrt(NDArray input) { return unary_op(UnaryOpCode::SQRT, std::move(input)); }
+
+NDArray log(NDArray input) { return unary_op(UnaryOpCode::LOG, std::move(input)); }
+
 NDArray add(NDArray rhs1, NDArray rhs2, std::optional<NDArray> out)
 {
   return binary_op(BinaryOpCode::ADD, std::move(rhs1), std::move(rhs2), std::move(out));
+}
+
+NDArray subtract(NDArray rhs1, NDArray rhs2, std::optional<NDArray> out)
+{
+  return binary_op(BinaryOpCode::SUBTRACT, std::move(rhs1), std::move(rhs2), std::move(out));
+}
+
+NDArray greater(NDArray rhs1, NDArray rhs2, std::optional<NDArray> out)
+{
+  return binary_op(BinaryOpCode::GREATER, std::move(rhs1), std::move(rhs2), std::move(out));
 }
 
 NDArray angle(NDArray input, bool deg)
