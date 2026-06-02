@@ -14,8 +14,10 @@
 #
 from __future__ import annotations
 
+import sys
 from typing import Any
 
+import cupynumeric as num
 import pytest
 
 
@@ -48,10 +50,33 @@ def test_native_array_handle_capabilities_are_registered() -> None:
         "result_allocation",
         "conversion",
         "task_launch",
+        "ndarray_extraction",
     )
 
 
-if __name__ == "__main__":
-    import sys
+def test_ndarray_extracts_native_array_handle() -> None:
+    module = import_ufunc_module()
 
+    array = num.zeros((2, 3))
+    handle = array._native_array_handle()
+
+    assert isinstance(handle, module._NativeArrayHandle)
+    assert handle.dim() == 2
+    assert handle.shape() == [2, 3]
+    assert handle.writeable() is True
+
+
+def test_ndarray_extraction_preserves_writeability() -> None:
+    module = import_ufunc_module()
+
+    array = num.zeros((2, 3))
+    array.setflags(write=False)
+
+    handle = array._native_array_handle()
+
+    assert isinstance(handle, module._NativeArrayHandle)
+    assert handle.writeable() is False
+
+
+if __name__ == "__main__":
     sys.exit(pytest.main(sys.argv))

@@ -36,6 +36,19 @@ NativeArrayHandle NativeArrayHandle::allocate_result(std::vector<uint64_t> shape
   return NativeArrayHandle{std::move(array), writeable};
 }
 
+NativeArrayHandle NativeArrayHandle::from_store_raw_handle(std::uintptr_t raw_handle,
+                                                           bool writeable)
+{
+  if (raw_handle == 0) {
+    throw std::invalid_argument{"Cannot create NativeArrayHandle from a null LogicalStore handle"};
+  }
+
+  auto* store    = reinterpret_cast<legate::LogicalStore*>(raw_handle);
+  auto store_cpy = legate::LogicalStore{*store};
+  auto array     = CuPyNumericRuntime::get_runtime()->create_array(std::move(store_cpy));
+  return NativeArrayHandle{std::move(array), writeable};
+}
+
 bool NativeArrayHandle::writeable() const noexcept { return writeable_; }
 
 void NativeArrayHandle::check_writeable() const

@@ -31,6 +31,7 @@ class NativeArrayHandle {
   static NativeArrayHandle allocate_result(std::vector<uint64_t> shape,
                                            const legate::Type& dtype,
                                            bool writeable = true);
+  static NativeArrayHandle from_store_raw_handle(std::uintptr_t raw_handle, bool writeable);
 
   NativeArrayHandle(const NativeArrayHandle&)            = default;
   NativeArrayHandle& operator=(const NativeArrayHandle&) = default;
