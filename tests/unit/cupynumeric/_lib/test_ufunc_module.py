@@ -37,6 +37,20 @@ def test_native_array_handle_is_private_boundary_type() -> None:
         module._NativeArrayHandle()
 
 
+def test_native_array_handle_capabilities_are_registered() -> None:
+    module = import_ufunc_module()
+
+    assert module._native_array_handle_capabilities() == (
+        "shape",
+        "dtype",
+        "writeability",
+        "store",
+        "result_allocation",
+        "conversion",
+        "task_launch",
+    )
+
+
 if __name__ == "__main__":
     import sys
 

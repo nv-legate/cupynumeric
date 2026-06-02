@@ -16,6 +16,7 @@
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -27,6 +28,9 @@ namespace cupynumeric::python {
 class NativeArrayHandle {
  public:
   NativeArrayHandle(NDArray array, bool writeable);
+  static NativeArrayHandle allocate_result(std::vector<uint64_t> shape,
+                                           const legate::Type& dtype,
+                                           bool writeable = true);
 
   NativeArrayHandle(const NativeArrayHandle&)            = default;
   NativeArrayHandle& operator=(const NativeArrayHandle&) = default;
@@ -34,14 +38,26 @@ class NativeArrayHandle {
   NativeArrayHandle(NativeArrayHandle&&)            = default;
   NativeArrayHandle& operator=(NativeArrayHandle&&) = default;
 
-  NDArray& array() noexcept;
-  const NDArray& array() const noexcept;
-
   bool writeable() const noexcept;
+  void check_writeable() const;
   int32_t dim() const;
+  std::size_t size() const;
   std::vector<uint64_t> shape() const;
-  legate::Type type() const;
+  legate::Type dtype() const;
   legate::LogicalStore store();
+
+  NativeArrayHandle converted_to(const legate::Type& dtype) const;
+  void convert_from(const NativeArrayHandle& input);
+  void launch_unary_op(int32_t op_code,
+                       const NativeArrayHandle& input,
+                       const std::vector<legate::Scalar>& extra_args = {});
+  void launch_binary_op(int32_t op_code,
+                        const NativeArrayHandle& lhs,
+                        const NativeArrayHandle& rhs);
+  void launch_binary_reduction(int32_t op_code,
+                               const NativeArrayHandle& lhs,
+                               const NativeArrayHandle& rhs);
+  void launch_unary_reduction(int32_t op_code, const NativeArrayHandle& input);
 
  private:
   NDArray array_;

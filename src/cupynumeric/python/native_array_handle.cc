@@ -16,6 +16,9 @@
 
 #include "cupynumeric/python/native_array_handle.h"
 
+#include "cupynumeric/runtime.h"
+
+#include <stdexcept>
 #include <utility>
 
 namespace cupynumeric::python {
@@ -25,18 +28,78 @@ NativeArrayHandle::NativeArrayHandle(NDArray array, bool writeable)
 {
 }
 
-NDArray& NativeArrayHandle::array() noexcept { return array_; }
-
-const NDArray& NativeArrayHandle::array() const noexcept { return array_; }
+NativeArrayHandle NativeArrayHandle::allocate_result(std::vector<uint64_t> shape,
+                                                     const legate::Type& dtype,
+                                                     bool writeable)
+{
+  auto array = CuPyNumericRuntime::get_runtime()->create_array(std::move(shape), dtype);
+  return NativeArrayHandle{std::move(array), writeable};
+}
 
 bool NativeArrayHandle::writeable() const noexcept { return writeable_; }
 
+void NativeArrayHandle::check_writeable() const
+{
+  if (!writeable_) {
+    throw std::invalid_argument{"Cannot write through a read-only NativeArrayHandle"};
+  }
+}
+
 int32_t NativeArrayHandle::dim() const { return array_.dim(); }
+
+std::size_t NativeArrayHandle::size() const { return array_.size(); }
 
 std::vector<uint64_t> NativeArrayHandle::shape() const { return array_.shape(); }
 
-legate::Type NativeArrayHandle::type() const { return array_.type(); }
+legate::Type NativeArrayHandle::dtype() const { return array_.type(); }
 
 legate::LogicalStore NativeArrayHandle::store() { return array_.get_store(); }
+
+NativeArrayHandle NativeArrayHandle::converted_to(const legate::Type& dtype) const
+{
+  auto converted = array_.as_type(dtype);
+  return NativeArrayHandle{std::move(converted), true};
+}
+
+void NativeArrayHandle::convert_from(const NativeArrayHandle& input)
+{
+  check_writeable();
+  if (dtype() == input.dtype()) {
+    array_.assign(input.array_);
+    return;
+  }
+  auto converted = input.array_.as_type(dtype());
+  array_.assign(converted);
+}
+
+void NativeArrayHandle::launch_unary_op(int32_t op_code,
+                                        const NativeArrayHandle& input,
+                                        const std::vector<legate::Scalar>& extra_args)
+{
+  check_writeable();
+  array_.unary_op(op_code, input.array_, extra_args);
+}
+
+void NativeArrayHandle::launch_binary_op(int32_t op_code,
+                                         const NativeArrayHandle& lhs,
+                                         const NativeArrayHandle& rhs)
+{
+  check_writeable();
+  array_.binary_op(op_code, lhs.array_, rhs.array_);
+}
+
+void NativeArrayHandle::launch_binary_reduction(int32_t op_code,
+                                                const NativeArrayHandle& lhs,
+                                                const NativeArrayHandle& rhs)
+{
+  check_writeable();
+  array_.binary_reduction(op_code, lhs.array_, rhs.array_);
+}
+
+void NativeArrayHandle::launch_unary_reduction(int32_t op_code, const NativeArrayHandle& input)
+{
+  check_writeable();
+  array_.unary_reduction(op_code, input.array_);
+}
 
 }  // namespace cupynumeric::python

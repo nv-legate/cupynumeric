@@ -26,4 +26,8 @@ NB_MODULE(ufunc, module)
   nb::class_<cupynumeric::python::NativeArrayHandle>(module, "_NativeArrayHandle");
   module.def("_is_available", []() { return true; });
   module.def("_native_array_handle_kind", []() { return "NativeArrayHandle"; });
+  module.def("_native_array_handle_capabilities", []() {
+    return nb::make_tuple(
+      "shape", "dtype", "writeability", "store", "result_allocation", "conversion", "task_launch");
+  });
 }
