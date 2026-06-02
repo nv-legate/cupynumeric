@@ -152,9 +152,7 @@ initialize(std::uint64_t N, const legate::Type& ft)
 
 [[nodiscard]] legate::Type get_type(const Config& config)
 {
-  if (config.precision == 16) {
-    return legate::float16();
-  } else if (config.precision == 32) {
+  if (config.precision == 32) {
     return legate::float32();
   } else if (config.precision == 64) {
     return legate::float64();
