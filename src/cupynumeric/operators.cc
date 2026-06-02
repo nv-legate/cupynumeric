@@ -105,6 +105,11 @@ NDArray subtract(NDArray rhs1, NDArray rhs2, std::optional<NDArray> out)
 
 NDArray greater(NDArray rhs1, NDArray rhs2, std::optional<NDArray> out)
 {
+  if (!out.has_value()) {
+    auto runtime   = CuPyNumericRuntime::get_runtime();
+    auto out_shape = broadcast_shapes({rhs1, rhs2});
+    out            = runtime->create_array(out_shape, legate::bool_());
+  }
   return binary_op(BinaryOpCode::GREATER, std::move(rhs1), std::move(rhs2), std::move(out));
 }
 
