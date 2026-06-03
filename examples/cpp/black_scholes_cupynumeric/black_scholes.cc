@@ -231,6 +231,13 @@ int main(int argc, char** argv)
     .add_option_int("--precision", config.precision)
     .parse_command_line(argc, argv);
 
+  std::cout << "========================================================================="
+            << std::endl;
+  std::cout << "Running Black-Scholes with " << config.N << " options for " << config.benchmark
+            << " runs and precision " << config.precision << std::endl;
+  std::cout << "========================================================================="
+            << std::endl;
+
   double total_time = 0.0;
   int num_runs      = config.benchmark;
 
