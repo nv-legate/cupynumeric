@@ -51,6 +51,7 @@ def test_native_array_handle_capabilities_are_registered() -> None:
         "conversion",
         "task_launch",
         "ndarray_extraction",
+        "ndarray_wrapping",
     )
 
 
@@ -76,6 +77,37 @@ def test_ndarray_extraction_preserves_writeability() -> None:
 
     assert isinstance(handle, module._NativeArrayHandle)
     assert handle.writeable() is False
+
+
+def test_ndarray_wraps_native_array_handle() -> None:
+    module = import_ufunc_module()
+
+    array = num.zeros((2, 3))
+    handle = array._native_array_handle()
+
+    wrapped = num.ndarray._from_native_array_handle(handle)
+
+    assert isinstance(handle, module._NativeArrayHandle)
+    assert isinstance(wrapped, num.ndarray)
+    assert wrapped is not array
+    assert wrapped.shape == (2, 3)
+    assert wrapped.flags["W"] is True
+    assert wrapped._thunk.base.equal_storage(array._thunk.base)
+
+
+def test_ndarray_wrapping_preserves_writeability() -> None:
+    module = import_ufunc_module()
+
+    array = num.zeros((2, 3))
+    array.setflags(write=False)
+    handle = array._native_array_handle()
+
+    wrapped = num.ndarray._from_native_array_handle(handle)
+
+    assert isinstance(handle, module._NativeArrayHandle)
+    assert isinstance(wrapped, num.ndarray)
+    assert wrapped.flags["W"] is False
+    assert wrapped._thunk.base.equal_storage(array._thunk.base)
 
 
 if __name__ == "__main__":

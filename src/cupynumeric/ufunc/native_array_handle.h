@@ -23,7 +23,7 @@
 #include "legate.h"
 #include "cupynumeric/ndarray.h"
 
-namespace cupynumeric::python {
+namespace cupynumeric::ufunc {
 
 class NativeArrayHandle {
  public:
@@ -46,6 +46,7 @@ class NativeArrayHandle {
   std::vector<uint64_t> shape() const;
   legate::Type dtype() const;
   legate::LogicalStore store();
+  void copy_store_to_raw_handle(std::uintptr_t raw_handle);
 
   NativeArrayHandle converted_to(const legate::Type& dtype) const;
   void convert_from(const NativeArrayHandle& input);
@@ -65,4 +66,4 @@ class NativeArrayHandle {
   bool writeable_{true};
 };
 
-}  // namespace cupynumeric::python
+}  // namespace cupynumeric::ufunc

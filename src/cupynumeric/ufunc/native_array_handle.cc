@@ -14,14 +14,14 @@
  * limitations under the License.
  */
 
-#include "cupynumeric/python/native_array_handle.h"
+#include "cupynumeric/ufunc/native_array_handle.h"
 
 #include "cupynumeric/runtime.h"
 
 #include <stdexcept>
 #include <utility>
 
-namespace cupynumeric::python {
+namespace cupynumeric::ufunc {
 
 NativeArrayHandle::NativeArrayHandle(NDArray array, bool writeable)
   : array_{std::move(array)}, writeable_{writeable}
@@ -67,6 +67,18 @@ std::vector<uint64_t> NativeArrayHandle::shape() const { return array_.shape(); 
 legate::Type NativeArrayHandle::dtype() const { return array_.type(); }
 
 legate::LogicalStore NativeArrayHandle::store() { return array_.get_store(); }
+
+void NativeArrayHandle::copy_store_to_raw_handle(std::uintptr_t raw_handle)
+{
+  if (raw_handle == 0) {
+    throw std::invalid_argument{
+      "Cannot copy NativeArrayHandle store to a null LogicalStore handle"};
+  }
+
+  auto* store = reinterpret_cast<legate::LogicalStore*>(raw_handle);
+  *store      = array_.get_store();
+  store->allow_out_of_order_destruction();
+}
 
 NativeArrayHandle NativeArrayHandle::converted_to(const legate::Type& dtype) const
 {
@@ -115,4 +127,4 @@ void NativeArrayHandle::launch_unary_reduction(int32_t op_code, const NativeArra
   array_.unary_reduction(op_code, input.array_);
 }
 
-}  // namespace cupynumeric::python
+}  // namespace cupynumeric::ufunc

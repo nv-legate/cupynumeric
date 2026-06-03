@@ -69,8 +69,8 @@ execute_process(
 find_package(nanobind CONFIG REQUIRED)
 
 nanobind_add_module(cupynumeric_ufunc_ext
-  src/cupynumeric/python/native_array_handle.cc
-  src/cupynumeric/python/ufunc_module.cc)
+  src/cupynumeric/ufunc/native_array_handle.cc
+  src/cupynumeric/bindings/ufunc_module.cc)
 
 target_include_directories(cupynumeric_ufunc_ext
   PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")

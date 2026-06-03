@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING, Any, Iterator, Sequence, cast
 
 import legate.core.types as ty
 import numpy as np
-from legate.core import Scalar
+from legate.core import LogicalStore, Scalar
 from legate.core.utils import OrderedSet
 from numpy.exceptions import AxisError
 
@@ -160,6 +160,16 @@ class ndarray:
         array: ndarray = object.__new__(ndarray)
         array._init_from_thunk(thunk, writeable=writeable)
         return array
+
+    @staticmethod
+    def _from_native_array_handle(handle: Any) -> ndarray:
+        from .._thunk.deferred import DeferredArray
+
+        store = LogicalStore.__new__(LogicalStore)
+        handle.copy_store_to_raw_handle(store.raw_handle)
+        return ndarray._from_thunk(
+            DeferredArray(store), writeable=handle.writeable()
+        )
 
     @staticmethod
     def _from_buffer(

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include "cupynumeric/python/native_array_handle.h"
+#include "cupynumeric/ufunc/native_array_handle.h"
 
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/vector.h>
@@ -24,10 +24,12 @@ namespace nb = nanobind;
 NB_MODULE(ufunc, module)
 {
   module.doc() = "Private cuPyNumeric native ufunc extension.";
-  nb::class_<cupynumeric::python::NativeArrayHandle>(module, "_NativeArrayHandle")
-    .def("dim", &cupynumeric::python::NativeArrayHandle::dim)
-    .def("shape", &cupynumeric::python::NativeArrayHandle::shape)
-    .def("writeable", &cupynumeric::python::NativeArrayHandle::writeable);
+  nb::class_<cupynumeric::ufunc::NativeArrayHandle>(module, "_NativeArrayHandle")
+    .def("dim", &cupynumeric::ufunc::NativeArrayHandle::dim)
+    .def("shape", &cupynumeric::ufunc::NativeArrayHandle::shape)
+    .def("writeable", &cupynumeric::ufunc::NativeArrayHandle::writeable)
+    .def("copy_store_to_raw_handle",
+         &cupynumeric::ufunc::NativeArrayHandle::copy_store_to_raw_handle);
   module.def("_is_available", []() { return true; });
   module.def("_native_array_handle_kind", []() { return "NativeArrayHandle"; });
   module.def("_native_array_handle_capabilities", []() {
@@ -38,10 +40,11 @@ NB_MODULE(ufunc, module)
                           "result_allocation",
                           "conversion",
                           "task_launch",
-                          "ndarray_extraction");
+                          "ndarray_extraction",
+                          "ndarray_wrapping");
   });
   module.def("_from_store_raw_handle",
-             &cupynumeric::python::NativeArrayHandle::from_store_raw_handle,
+             &cupynumeric::ufunc::NativeArrayHandle::from_store_raw_handle,
              nb::arg("raw_handle"),
              nb::arg("writeable"));
 }
