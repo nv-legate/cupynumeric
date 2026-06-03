@@ -14,11 +14,14 @@
 #
 from __future__ import annotations
 
+import gc
 import sys
 from typing import Any
 
-import cupynumeric as num
+import numpy as np
 import pytest
+
+import cupynumeric as num
 
 
 def import_ufunc_module() -> Any:
@@ -108,6 +111,42 @@ def test_ndarray_wrapping_preserves_writeability() -> None:
     assert isinstance(wrapped, num.ndarray)
     assert wrapped.flags["W"] is False
     assert wrapped._thunk.base.equal_storage(array._thunk.base)
+    with pytest.raises(ValueError, match="not writeable"):
+        wrapped[0, 0] = 1
+
+
+def test_native_array_handle_keeps_store_alive_after_ndarray_release() -> None:
+    module = import_ufunc_module()
+
+    array = num.array([[1, 2, 3], [4, 5, 6]])
+    expected = array.__array__()
+    handle = array._native_array_handle()
+
+    del array
+    gc.collect()
+
+    wrapped = num.ndarray._from_native_array_handle(handle)
+
+    assert isinstance(handle, module._NativeArrayHandle)
+    assert wrapped.shape == (2, 3)
+    assert np.array_equal(wrapped.__array__(), expected)
+
+
+def test_wrapped_ndarray_keeps_store_alive_after_handle_release() -> None:
+    import_ufunc_module()
+
+    array = num.array([[1, 2, 3], [4, 5, 6]])
+    expected = array.__array__()
+    handle = array._native_array_handle()
+    wrapped = num.ndarray._from_native_array_handle(handle)
+
+    del handle
+    del array
+    gc.collect()
+
+    assert isinstance(wrapped, num.ndarray)
+    assert wrapped.shape == (2, 3)
+    assert np.array_equal(wrapped.__array__(), expected)
 
 
 if __name__ == "__main__":
