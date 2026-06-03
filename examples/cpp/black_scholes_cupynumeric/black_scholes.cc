@@ -205,9 +205,13 @@ initialize(std::uint64_t N, const legate::Type& ft)
   const auto ft = get_type(config);
 
   CuPyNumericTimer timer{};
-  timer.start();
   auto [S, X, T, R, V] = initialize(config.N * 1000, ft);
-  auto _               = black_scholes(S, X, T, R, V, ft);
+
+  // Note: we are going to be only timing the computation part of Black-Scholes
+  // because the data generation takes a significant amount of time even though
+  // the python example times the data generation.
+  timer.start();
+  auto _ = black_scholes(S, X, T, R, V, ft);
   return timer.stop();
 }
 
