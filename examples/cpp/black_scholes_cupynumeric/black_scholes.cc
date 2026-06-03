@@ -73,22 +73,35 @@ class CuPyNumericTimer {
   std::chrono::steady_clock::time_point chrono_start_{};
 };
 
+// Build a Scalar whose C++ value type matches the legate Type. legate::Scalar(value, type)
+// reinterprets the raw bytes of `value`, so sizeof(value) must equal type.size().
+[[nodiscard]] legate::Scalar sc(double value, const legate::Type& ft)
+{
+  if (ft == legate::float32()) {
+    return legate::Scalar(static_cast<float>(value), ft);
+  } else if (ft == legate::float64()) {
+    return legate::Scalar(static_cast<double>(value), ft);
+  } else {
+    throw std::runtime_error("Unsupported type");
+  }
+}
+
 [[nodiscard]] cupynumeric::NDArray zero(const legate::Type& ft)
 {
-  return cupynumeric::full({1}, legate::Scalar((float)0.0, ft));
+  return cupynumeric::full({1}, sc(0.0, ft));
 }
 
 [[nodiscard]] cupynumeric::NDArray one(const legate::Type& ft)
 {
-  return cupynumeric::full({1}, legate::Scalar((float)1.0, ft));
+  return cupynumeric::full({1}, sc(1.0, ft));
 }
 
 [[nodiscard]] legate::Scalar negate(const legate::Scalar& x, const legate::Type& ft)
 {
   if (ft == legate::float32()) {
-    return legate::Scalar(-x.value<float>(), ft);
+    return sc(-x.value<float>(), ft);
   } else if (ft == legate::float64()) {
-    return legate::Scalar(-x.value<double>(), ft);
+    return sc(-x.value<double>(), ft);
   } else {
     throw std::runtime_error("Unsupported type");
   }
@@ -101,11 +114,11 @@ class CuPyNumericTimer {
   if (ft == legate::float32()) {
     float v = V.value<float>();
     float r = R.value<float>();
-    return legate::Scalar((float)(v * v * 0.5 + r), ft);
+    return sc(v * v * 0.5 + r, ft);
   } else if (ft == legate::float64()) {
     double v = V.value<double>();
     double r = R.value<double>();
-    return legate::Scalar((double)(v * v * 0.5 + r), ft);
+    return sc(v * v * 0.5 + r, ft);
   } else {
     throw std::runtime_error("Unsupported type");
   }
@@ -118,8 +131,8 @@ class CuPyNumericTimer {
 {
   auto diff  = max - min;
   auto rands = cupynumeric::random({N}).as_type(ft);
-  rands      = rands * legate::Scalar(diff, ft);
-  rands      = rands + legate::Scalar(min, ft);
+  rands      = rands * sc(diff, ft);
+  rands      = rands + sc(min, ft);
   return rands;
 }
 
@@ -133,25 +146,24 @@ initialize(std::uint64_t N, const legate::Type& ft)
   auto S = generate_random(N, 5, 30, ft);
   auto X = generate_random(N, 1, 100, ft);
   auto T = generate_random(N, (float)0.25, (float)10, ft);
-  auto R = legate::Scalar((float)0.02, ft);
-  auto V = legate::Scalar((float)0.3, ft);
+  auto R = sc(0.02, ft);
+  auto V = sc(0.3, ft);
   return {S, X, T, R, V};
 }
 
 [[nodiscard]] cupynumeric::NDArray cnd(const cupynumeric::NDArray& d, const legate::Type& ft)
 {
-  auto A1       = legate::Scalar((float)0.31938153, ft);
-  auto A2       = legate::Scalar((float)-0.356563782, ft);
-  auto A3       = legate::Scalar((float)1.781477937, ft);
-  auto A4       = legate::Scalar((float)-1.821255978, ft);
-  auto A5       = legate::Scalar((float)1.330274429, ft);
-  auto RSQRT2PI = legate::Scalar((float)0.39894228040143267793994605993438, ft);
+  auto A1       = sc(0.31938153, ft);
+  auto A2       = sc(-0.356563782, ft);
+  auto A3       = sc(1.781477937, ft);
+  auto A4       = sc(-1.821255978, ft);
+  auto A5       = sc(1.330274429, ft);
+  auto RSQRT2PI = sc(0.39894228040143267793994605993438, ft);
 
-  auto K = one(ft) / (cupynumeric::abs(d) * legate::Scalar((float)0.2316419, ft) +
-                      legate::Scalar((float)1.0, ft));
+  auto K = one(ft) / (cupynumeric::abs(d) * sc(0.2316419, ft) + one(ft));
 
   // Note: had to perform different ordering of operations to satisfy operator method arguments
-  auto cnd = cupynumeric::exp(d * d * legate::Scalar((float)-0.5, ft)) *
+  auto cnd = cupynumeric::exp(d * d * sc(-0.5, ft)) *
              (K * (K * (K * (K * (K * A5 + A4) + A3) + A2) + A1)) * RSQRT2PI;
 
   return cupynumeric::where(d > zero(ft), one(ft) - cnd, cnd);
@@ -218,16 +230,18 @@ int main(int argc, char** argv)
   double total_time = 0.0;
   int num_runs      = config.benchmark;
 
+  auto warmup = black_scholes::run_black_scholes(config);
+  std::cout << "Warmup time: " << warmup << " ms" << std::endl;
+
   for (int i = 0; i < num_runs; ++i) {
     auto duration = black_scholes::run_black_scholes(config);
-    // Skip the first run as warm-up.
-    if (i > 0) {
-      total_time += duration;
-    }
+    total_time += duration;
+
+    std::cout << "Run " << i << " time: " << duration << " ms" << std::endl;
   }
 
   if (num_runs > 1) {
-    std::cout << "Average time: " << total_time / (num_runs - 1) << " ms" << std::endl;
+    std::cout << "Average time: " << total_time / num_runs << " ms" << std::endl;
   }
 
   return legate::finish();
