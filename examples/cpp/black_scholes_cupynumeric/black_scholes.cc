@@ -237,7 +237,7 @@ int main(int argc, char** argv)
     auto duration = black_scholes::run_black_scholes(config);
     total_time += duration;
 
-    std::cout << "Run " << i << " time: " << duration << " ms" << std::endl;
+    std::cout << "Run " << i + 1 << " time: " << duration << " ms" << std::endl;
   }
 
   if (num_runs > 1) {
