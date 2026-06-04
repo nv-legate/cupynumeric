@@ -58,6 +58,49 @@ def test_native_array_handle_capabilities_are_registered() -> None:
     )
 
 
+def test_native_ufunc_descriptor_types_are_registered() -> None:
+    from cupynumeric.config import BinaryOpCode, UnaryOpCode, UnaryRedCode
+
+    module = import_ufunc_module()
+
+    assert module._descriptor_type_names() == (
+        "_UnaryUfuncDescriptor",
+        "_BinaryUfuncDescriptor",
+        "_MultioutUnaryUfuncDescriptor",
+    )
+
+    unary, binary, multiout = module._descriptor_probes()
+
+    assert isinstance(unary, module._UnaryUfuncDescriptor)
+    assert unary.name == "invert"
+    assert unary.nin == 1
+    assert unary.nout == 1
+    assert unary.op_code == UnaryOpCode.INVERT
+    assert unary.types == ["b", "?"]
+    assert unary.dtype_op_code_overrides == [
+        ("?", int(UnaryOpCode.LOGICAL_NOT))
+    ]
+    assert unary.post_resolution_policy == "none"
+
+    assert isinstance(binary, module._BinaryUfuncDescriptor)
+    assert binary.name == "add"
+    assert binary.nin == 2
+    assert binary.nout == 1
+    assert binary.op_code == BinaryOpCode.ADD
+    assert binary.reduction_op_code == UnaryRedCode.SUM
+    assert binary.types == ["i"]
+    assert binary.dtype_resolver_kind == "common_type"
+    assert binary.post_resolution_policy == "none"
+
+    assert isinstance(multiout, module._MultioutUnaryUfuncDescriptor)
+    assert multiout.name == "modf"
+    assert multiout.nin == 1
+    assert multiout.nout == 2
+    assert multiout.op_code == UnaryOpCode.MODF
+    assert multiout.types == ["fff"]
+    assert multiout.post_resolution_policy == "none"
+
+
 def test_ndarray_extracts_native_array_handle() -> None:
     module = import_ufunc_module()
 
