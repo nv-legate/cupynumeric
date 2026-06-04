@@ -101,6 +101,45 @@ def test_native_ufunc_descriptor_types_are_registered() -> None:
     assert multiout.post_resolution_policy == "none"
 
 
+def test_native_ufunc_dtype_plan_scaffolding_is_registered() -> None:
+    from cupynumeric.config import BinaryOpCode, UnaryOpCode, UnaryRedCode
+
+    module = import_ufunc_module()
+
+    assert module._dtype_plan_type_names() == (
+        "_UnaryDtypePlan",
+        "_BinaryDtypePlan",
+        "_MultioutUnaryDtypePlan",
+        "_ReductionDtypePlan",
+    )
+
+    unary, binary, multiout, reduction = module._dtype_plan_probes()
+
+    assert isinstance(unary, module._UnaryDtypePlan)
+    assert unary.input_type_code == unary.result_type_code
+    assert unary.op_code == UnaryOpCode.NEGATIVE
+
+    assert isinstance(binary, module._BinaryDtypePlan)
+    assert binary.lhs_type_code == binary.rhs_type_code
+    assert binary.rhs_type_code == binary.result_type_code
+    assert binary.op_code == BinaryOpCode.ADD
+
+    assert isinstance(multiout, module._MultioutUnaryDtypePlan)
+    assert multiout.result_type_codes == [
+        multiout.input_type_code,
+        multiout.input_type_code,
+    ]
+    assert multiout.op_code == UnaryOpCode.MODF
+
+    assert isinstance(reduction, module._ReductionDtypePlan)
+    assert (
+        reduction.numpy_accumulator_type_code
+        != reduction.task_accumulator_type_code
+    )
+    assert reduction.task_accumulator_type_code == reduction.output_type_code
+    assert reduction.reduction_op_code == UnaryRedCode.SUM
+
+
 def test_ndarray_extracts_native_array_handle() -> None:
     module = import_ufunc_module()
 
