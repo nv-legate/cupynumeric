@@ -95,18 +95,40 @@ inline constexpr std::array<std::string_view, 3> kModfTypes{"eee", "fff", "ddd"}
 
 inline constexpr std::array<std::string_view, 3> kFrexpTypes{"eei", "ffi", "ddi"};
 
+inline constexpr auto kAllButBooleanUnarySignatures = parse_unary_signatures(kAllButBooleanTypes);
+
+inline constexpr auto kInvertUnarySignatures = parse_unary_signatures(kInvertTypes);
+
+inline constexpr auto kAllBinarySignatures = parse_binary_signatures(kAllTypes);
+
+inline constexpr auto kLdexpBinarySignatures = parse_binary_signatures(kLdexpTypes);
+
+inline constexpr auto kRelationAllBinarySignatures = parse_binary_signatures(kRelationAllTypes);
+
+inline constexpr auto kModfMultioutUnarySignatures = parse_unary_signatures(kModfTypes);
+
+inline constexpr auto kFrexpMultioutUnarySignatures = parse_unary_signatures(kFrexpTypes);
+
+static_assert(all_signatures_valid(kAllButBooleanUnarySignatures));
+static_assert(all_signatures_valid(kInvertUnarySignatures));
+static_assert(all_signatures_valid(kAllBinarySignatures));
+static_assert(all_signatures_valid(kLdexpBinarySignatures));
+static_assert(all_signatures_valid(kRelationAllBinarySignatures));
+static_assert(all_signatures_valid(kModfMultioutUnarySignatures));
+static_assert(all_signatures_valid(kFrexpMultioutUnarySignatures));
+
 inline constexpr std::array<DtypeOpCodeOverride, 1> kInvertOverrides{
   DtypeOpCodeOverride{'?', UnaryOpCode::LOGICAL_NOT}};
 
 inline const std::array<UnaryUfuncDescriptor, 2> kUnaryDescriptors{
   UnaryUfuncDescriptor{"negative",
                        UnaryOpCode::NEGATIVE,
-                       span_from(kAllButBooleanTypes),
+                       span_from(kAllButBooleanUnarySignatures),
                        legate::Span<const DtypeOpCodeOverride>{},
                        PostResolutionPolicy::NONE},
   UnaryUfuncDescriptor{"invert",
                        UnaryOpCode::INVERT,
-                       span_from(kInvertTypes),
+                       span_from(kInvertUnarySignatures),
                        span_from(kInvertOverrides),
                        PostResolutionPolicy::NONE}};
 
@@ -114,27 +136,33 @@ inline const std::array<BinaryUfuncDescriptor, 3> kBinaryDescriptors{
   BinaryUfuncDescriptor{"add",
                         BinaryOpCode::ADD,
                         UnaryRedCode::SUM,
-                        span_from(kAllTypes),
+                        span_from(kAllBinarySignatures),
                         DtypeResolverKind::COMMON_TYPE,
                         PostResolutionPolicy::NONE},
   BinaryUfuncDescriptor{"ldexp",
                         BinaryOpCode::LDEXP,
                         std::nullopt,
-                        span_from(kLdexpTypes),
+                        span_from(kLdexpBinarySignatures),
                         DtypeResolverKind::MATCH_SIGNATURE,
                         PostResolutionPolicy::NONE},
   BinaryUfuncDescriptor{"less",
                         BinaryOpCode::LESS,
                         std::nullopt,
-                        span_from(kRelationAllTypes),
+                        span_from(kRelationAllBinarySignatures),
                         DtypeResolverKind::COMMON_TYPE,
                         PostResolutionPolicy::COMPARISON}};
 
 inline const std::array<MultioutUnaryUfuncDescriptor, 2> kMultioutUnaryDescriptors{
-  MultioutUnaryUfuncDescriptor{
-    "modf", UnaryOpCode::MODF, 2, span_from(kModfTypes), PostResolutionPolicy::NONE},
-  MultioutUnaryUfuncDescriptor{
-    "frexp", UnaryOpCode::FREXP, 2, span_from(kFrexpTypes), PostResolutionPolicy::NONE}};
+  MultioutUnaryUfuncDescriptor{"modf",
+                               UnaryOpCode::MODF,
+                               2,
+                               span_from(kModfMultioutUnarySignatures),
+                               PostResolutionPolicy::NONE},
+  MultioutUnaryUfuncDescriptor{"frexp",
+                               UnaryOpCode::FREXP,
+                               2,
+                               span_from(kFrexpMultioutUnarySignatures),
+                               PostResolutionPolicy::NONE}};
 
 template <typename Descriptor>
 [[nodiscard]] inline const Descriptor* find_by_name(

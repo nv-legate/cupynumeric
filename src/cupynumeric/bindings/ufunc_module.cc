@@ -34,13 +34,14 @@ using cupynumeric::ufunc::DtypeOpCodeOverride;
 using cupynumeric::ufunc::DtypeResolverKind;
 using cupynumeric::ufunc::MultioutUnaryUfuncDescriptor;
 using cupynumeric::ufunc::PostResolutionPolicy;
+using cupynumeric::ufunc::UfuncSignature;
 using cupynumeric::ufunc::UnaryUfuncDescriptor;
 
-nb::list signatures_to_list(legate::Span<const std::string_view> signatures)
+nb::list signatures_to_list(legate::Span<const UfuncSignature> signatures)
 {
   nb::list result;
   for (auto signature : signatures) {
-    result.append(std::string{signature});
+    result.append(std::string{signature.text});
   }
   return result;
 }

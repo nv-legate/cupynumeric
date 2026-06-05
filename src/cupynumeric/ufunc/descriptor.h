@@ -23,6 +23,7 @@
 #include "legate/utilities/span.h"
 
 #include "cupynumeric/binary/binary_op_util.h"
+#include "cupynumeric/ufunc/signature.h"
 #include "cupynumeric/unary/unary_op_util.h"
 #include "cupynumeric/unary/unary_red_util.h"
 
@@ -49,7 +50,7 @@ struct UnaryUfuncDescriptor {
 
   std::string_view name;
   UnaryOpCode op_code;
-  legate::Span<const std::string_view> signatures;
+  legate::Span<const UfuncSignature> signatures;
   legate::Span<const DtypeOpCodeOverride> dtype_op_code_overrides;
   PostResolutionPolicy post_resolution_policy{PostResolutionPolicy::NONE};
 
@@ -64,7 +65,7 @@ struct BinaryUfuncDescriptor {
   std::string_view name;
   BinaryOpCode op_code;
   std::optional<UnaryRedCode> reduction_op_code;
-  legate::Span<const std::string_view> signatures;
+  legate::Span<const UfuncSignature> signatures;
   DtypeResolverKind dtype_resolver_kind{DtypeResolverKind::COMMON_TYPE};
   PostResolutionPolicy post_resolution_policy{PostResolutionPolicy::NONE};
 
@@ -78,7 +79,7 @@ struct MultioutUnaryUfuncDescriptor {
   std::string_view name;
   UnaryOpCode op_code;
   std::int32_t nout;
-  legate::Span<const std::string_view> signatures;
+  legate::Span<const UfuncSignature> signatures;
   PostResolutionPolicy post_resolution_policy{PostResolutionPolicy::NONE};
 
   [[nodiscard]] constexpr std::int32_t nin() const noexcept { return NIN; }
