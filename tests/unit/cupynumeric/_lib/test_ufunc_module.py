@@ -28,6 +28,40 @@ def import_ufunc_module() -> Any:
     return pytest.importorskip("cupynumeric._lib.ufunc")
 
 
+def unary_factory_signatures(op: Any) -> list[str]:
+    return [
+        in_ty if in_ty == out_ty else in_ty + out_ty
+        for in_ty, out_ty in op._types.items()
+    ]
+
+
+def binary_factory_signatures(op: Any) -> list[str]:
+    signatures = []
+    for (lhs_ty, rhs_ty), out_ty in op._types.items():
+        if lhs_ty == rhs_ty == out_ty:
+            signatures.append(lhs_ty)
+        else:
+            signatures.append(lhs_ty + rhs_ty + out_ty)
+    return signatures
+
+
+def multiout_unary_factory_signatures(op: Any) -> list[str]:
+    return [in_ty + out_tys for in_ty, out_tys in op._types.items()]
+
+
+def binary_resolver_kind(op: Any) -> str:
+    return "common_type" if op._use_common_type else "match_signature"
+
+
+def assert_attached_descriptor_matches(attached: Any, expected: Any) -> None:
+    assert attached is not None
+    assert attached.name == expected.name
+    assert attached.nin == expected.nin
+    assert attached.nout == expected.nout
+    assert attached.op_code == expected.op_code
+    assert attached.types == expected.types
+
+
 def test_private_ufunc_module_importable() -> None:
     module = import_ufunc_module()
     assert module._is_available() is True
@@ -36,108 +70,78 @@ def test_private_ufunc_module_importable() -> None:
 def test_native_array_handle_is_private_boundary_type() -> None:
     module = import_ufunc_module()
 
-    assert module._native_array_handle_kind() == "NativeArrayHandle"
     assert module._NativeArrayHandle.__name__ == "_NativeArrayHandle"
     with pytest.raises(TypeError):
         module._NativeArrayHandle()
 
 
-def test_native_array_handle_capabilities_are_registered() -> None:
-    module = import_ufunc_module()
-
-    assert module._native_array_handle_capabilities() == (
-        "shape",
-        "dtype",
-        "writeability",
-        "store",
-        "result_allocation",
-        "conversion",
-        "task_launch",
-        "ndarray_extraction",
-        "ndarray_wrapping",
-    )
-
-
-def test_native_ufunc_descriptor_types_are_registered() -> None:
+def test_native_descriptors_match_python_factory_metadata() -> None:
     from cupynumeric.config import BinaryOpCode, UnaryOpCode, UnaryRedCode
+    from cupynumeric._ufunc.math import add, negative
+    from cupynumeric._ufunc.ufunc import all_dtypes, relation_types_of
+    from cupynumeric._ufunc.floating import frexp, ldexp
+    from cupynumeric._ufunc.comparison import less
 
     module = import_ufunc_module()
 
-    assert module._descriptor_type_names() == (
-        "_UnaryUfuncDescriptor",
-        "_BinaryUfuncDescriptor",
-        "_MultioutUnaryUfuncDescriptor",
+    assert module._find_unary_descriptor("missing") is None
+    assert module._find_binary_descriptor("missing") is None
+    assert module._find_multiout_unary_descriptor("missing") is None
+
+    negative_desc = module._find_unary_descriptor("negative")
+    assert isinstance(negative_desc, module._UnaryUfuncDescriptor)
+    assert negative_desc.name == negative.__name__
+    assert negative_desc.nin == negative.nin
+    assert negative_desc.nout == negative.nout
+    assert negative_desc.op_code == UnaryOpCode.NEGATIVE
+    assert negative_desc.types == unary_factory_signatures(negative)
+    assert negative_desc.dtype_op_code_overrides == []
+    assert negative_desc.post_resolution_policy == "none"
+    assert_attached_descriptor_matches(
+        negative._native_descriptor, negative_desc
     )
 
-    unary, binary, multiout = module._descriptor_probes()
+    add_desc = module._find_binary_descriptor("add")
+    assert isinstance(add_desc, module._BinaryUfuncDescriptor)
+    assert add_desc.name == add.__name__
+    assert add_desc.nin == add.nin
+    assert add_desc.nout == add.nout
+    assert add_desc.op_code == BinaryOpCode.ADD
+    assert add_desc.reduction_op_code == UnaryRedCode.SUM
+    assert add_desc.types == binary_factory_signatures(add)
+    assert add_desc.dtype_resolver_kind == binary_resolver_kind(add)
+    assert add_desc.post_resolution_policy == "none"
+    assert_attached_descriptor_matches(add._native_descriptor, add_desc)
 
-    assert isinstance(unary, module._UnaryUfuncDescriptor)
-    assert unary.name == "invert"
-    assert unary.nin == 1
-    assert unary.nout == 1
-    assert unary.op_code == UnaryOpCode.INVERT
-    assert unary.types == ["b", "?"]
-    assert unary.dtype_op_code_overrides == [
-        ("?", int(UnaryOpCode.LOGICAL_NOT))
-    ]
-    assert unary.post_resolution_policy == "none"
+    ldexp_desc = module._find_binary_descriptor("ldexp")
+    assert isinstance(ldexp_desc, module._BinaryUfuncDescriptor)
+    assert ldexp_desc.name == ldexp.__name__
+    assert ldexp_desc.op_code == BinaryOpCode.LDEXP
+    assert ldexp_desc.reduction_op_code is None
+    assert ldexp_desc.types == binary_factory_signatures(ldexp)
+    assert ldexp_desc.dtype_resolver_kind == binary_resolver_kind(ldexp)
+    assert ldexp_desc.post_resolution_policy == "none"
+    assert_attached_descriptor_matches(ldexp._native_descriptor, ldexp_desc)
 
-    assert isinstance(binary, module._BinaryUfuncDescriptor)
-    assert binary.name == "add"
-    assert binary.nin == 2
-    assert binary.nout == 1
-    assert binary.op_code == BinaryOpCode.ADD
-    assert binary.reduction_op_code == UnaryRedCode.SUM
-    assert binary.types == ["i"]
-    assert binary.dtype_resolver_kind == "common_type"
-    assert binary.post_resolution_policy == "none"
+    less_desc = module._find_binary_descriptor("less")
+    assert isinstance(less_desc, module._BinaryUfuncDescriptor)
+    assert less_desc.name == less.__name__
+    assert less_desc.op_code == BinaryOpCode.LESS
+    assert less_desc.reduction_op_code is None
+    assert less_desc.types == relation_types_of(all_dtypes)
+    assert less_desc.dtype_resolver_kind == binary_resolver_kind(less)
+    assert less_desc.post_resolution_policy == "comparison"
+    assert_attached_descriptor_matches(less._native_descriptor, less_desc)
 
-    assert isinstance(multiout, module._MultioutUnaryUfuncDescriptor)
-    assert multiout.name == "modf"
-    assert multiout.nin == 1
-    assert multiout.nout == 2
-    assert multiout.op_code == UnaryOpCode.MODF
-    assert multiout.types == ["fff"]
-    assert multiout.post_resolution_policy == "none"
-
-
-def test_native_ufunc_dtype_plan_scaffolding_is_registered() -> None:
-    from cupynumeric.config import BinaryOpCode, UnaryOpCode, UnaryRedCode
-
-    module = import_ufunc_module()
-
-    assert module._dtype_plan_type_names() == (
-        "_UnaryDtypePlan",
-        "_BinaryDtypePlan",
-        "_MultioutUnaryDtypePlan",
-        "_ReductionDtypePlan",
-    )
-
-    unary, binary, multiout, reduction = module._dtype_plan_probes()
-
-    assert isinstance(unary, module._UnaryDtypePlan)
-    assert unary.input_type_code == unary.result_type_code
-    assert unary.op_code == UnaryOpCode.NEGATIVE
-
-    assert isinstance(binary, module._BinaryDtypePlan)
-    assert binary.lhs_type_code == binary.rhs_type_code
-    assert binary.rhs_type_code == binary.result_type_code
-    assert binary.op_code == BinaryOpCode.ADD
-
-    assert isinstance(multiout, module._MultioutUnaryDtypePlan)
-    assert multiout.result_type_codes == [
-        multiout.input_type_code,
-        multiout.input_type_code,
-    ]
-    assert multiout.op_code == UnaryOpCode.MODF
-
-    assert isinstance(reduction, module._ReductionDtypePlan)
-    assert (
-        reduction.numpy_accumulator_type_code
-        != reduction.task_accumulator_type_code
-    )
-    assert reduction.task_accumulator_type_code == reduction.output_type_code
-    assert reduction.reduction_op_code == UnaryRedCode.SUM
+    frexp_desc = module._find_multiout_unary_descriptor("frexp")
+    assert isinstance(frexp_desc, module._MultioutUnaryUfuncDescriptor)
+    assert frexp_desc.name == frexp.__name__
+    assert frexp_desc.nin == frexp.nin
+    assert frexp_desc.nout == frexp.nout
+    assert frexp_desc.op_code == UnaryOpCode.FREXP
+    assert frexp_desc.types == multiout_unary_factory_signatures(frexp)
+    assert frexp_desc.post_resolution_policy == "none"
+    assert_attached_descriptor_matches(frexp._native_descriptor, frexp_desc)
 
 
 def test_ndarray_extracts_native_array_handle() -> None:

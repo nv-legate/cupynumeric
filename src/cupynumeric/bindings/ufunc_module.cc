@@ -15,13 +15,13 @@
  */
 
 #include "cupynumeric/ufunc/descriptor.h"
+#include "cupynumeric/ufunc/descriptor_registry.h"
 #include "cupynumeric/ufunc/native_array_handle.h"
-#include "cupynumeric/ufunc/prepare.h"
 
 #include <nanobind/nanobind.h>
+#include <nanobind/stl/string.h>
 #include <nanobind/stl/vector.h>
 
-#include <array>
 #include <cstdint>
 #include <string>
 
@@ -29,18 +29,11 @@ namespace nb = nanobind;
 
 namespace {
 
-using cupynumeric::BinaryOpCode;
-using cupynumeric::UnaryOpCode;
-using cupynumeric::UnaryRedCode;
-using cupynumeric::ufunc::BinaryDtypePlan;
 using cupynumeric::ufunc::BinaryUfuncDescriptor;
 using cupynumeric::ufunc::DtypeOpCodeOverride;
 using cupynumeric::ufunc::DtypeResolverKind;
-using cupynumeric::ufunc::MultioutUnaryDtypePlan;
 using cupynumeric::ufunc::MultioutUnaryUfuncDescriptor;
 using cupynumeric::ufunc::PostResolutionPolicy;
-using cupynumeric::ufunc::ReductionDtypePlan;
-using cupynumeric::ufunc::UnaryDtypePlan;
 using cupynumeric::ufunc::UnaryUfuncDescriptor;
 
 nb::list signatures_to_list(legate::Span<const std::string_view> signatures)
@@ -58,20 +51,6 @@ nb::list overrides_to_list(legate::Span<const DtypeOpCodeOverride> overrides)
   for (const auto& override : overrides) {
     result.append(
       nb::make_tuple(std::string(1, override.dtype), static_cast<std::int32_t>(override.op_code)));
-  }
-  return result;
-}
-
-std::int32_t type_code_to_int(const legate::Type& type)
-{
-  return static_cast<std::int32_t>(type.code());
-}
-
-nb::list type_codes_to_list(const std::vector<legate::Type>& types)
-{
-  nb::list result;
-  for (const auto& type : types) {
-    result.append(type_code_to_int(type));
   }
   return result;
 }
@@ -94,67 +73,13 @@ const char* post_resolution_policy_name(PostResolutionPolicy policy)
   return "unknown";
 }
 
-UnaryUfuncDescriptor make_unary_descriptor_probe()
+template <typename Descriptor>
+nb::object descriptor_or_none(const Descriptor* descriptor)
 {
-  static constexpr std::array<std::string_view, 2> signatures{"b", "?"};
-  static constexpr std::array<DtypeOpCodeOverride, 1> overrides{
-    DtypeOpCodeOverride{'?', UnaryOpCode::LOGICAL_NOT}};
-
-  return UnaryUfuncDescriptor{
-    "invert",
-    UnaryOpCode::INVERT,
-    legate::Span<const std::string_view>{signatures.data(), signatures.size()},
-    legate::Span<const DtypeOpCodeOverride>{overrides.data(), overrides.size()},
-    PostResolutionPolicy::NONE};
-}
-
-BinaryUfuncDescriptor make_binary_descriptor_probe()
-{
-  static constexpr std::array<std::string_view, 1> signatures{"i"};
-
-  return BinaryUfuncDescriptor{
-    "add",
-    BinaryOpCode::ADD,
-    UnaryRedCode::SUM,
-    legate::Span<const std::string_view>{signatures.data(), signatures.size()},
-    DtypeResolverKind::COMMON_TYPE,
-    PostResolutionPolicy::NONE};
-}
-
-MultioutUnaryUfuncDescriptor make_multiout_unary_descriptor_probe()
-{
-  static constexpr std::array<std::string_view, 1> signatures{"fff"};
-
-  return MultioutUnaryUfuncDescriptor{
-    "modf",
-    UnaryOpCode::MODF,
-    2,
-    legate::Span<const std::string_view>{signatures.data(), signatures.size()},
-    PostResolutionPolicy::NONE};
-}
-
-UnaryDtypePlan make_unary_dtype_plan_probe()
-{
-  return cupynumeric::ufunc::make_unary_dtype_plan(
-    legate::int32(), legate::int32(), UnaryOpCode::NEGATIVE);
-}
-
-BinaryDtypePlan make_binary_dtype_plan_probe()
-{
-  return cupynumeric::ufunc::make_binary_dtype_plan(
-    legate::float32(), legate::float32(), legate::float32(), BinaryOpCode::ADD);
-}
-
-MultioutUnaryDtypePlan make_multiout_unary_dtype_plan_probe()
-{
-  return cupynumeric::ufunc::make_multiout_unary_dtype_plan(
-    legate::float64(), {legate::float64(), legate::float64()}, UnaryOpCode::MODF);
-}
-
-ReductionDtypePlan make_reduction_dtype_plan_probe()
-{
-  return cupynumeric::ufunc::make_reduction_dtype_plan(
-    legate::int32(), legate::int64(), legate::int64(), UnaryRedCode::SUM);
+  if (descriptor == nullptr) {
+    return nb::none();
+  }
+  return nb::cast(*descriptor);
 }
 
 }  // namespace
@@ -223,77 +148,15 @@ NB_MODULE(ufunc, module)
     .def_prop_ro("post_resolution_policy", [](const MultioutUnaryUfuncDescriptor& desc) {
       return post_resolution_policy_name(desc.post_resolution_policy);
     });
-  nb::class_<UnaryDtypePlan>(module, "_UnaryDtypePlan")
-    .def_prop_ro("input_type_code",
-                 [](const UnaryDtypePlan& plan) { return type_code_to_int(plan.input_type); })
-    .def_prop_ro("result_type_code",
-                 [](const UnaryDtypePlan& plan) { return type_code_to_int(plan.result_type); })
-    .def_prop_ro("op_code", [](const UnaryDtypePlan& plan) {
-      return static_cast<std::int32_t>(plan.op_code);
-    });
-  nb::class_<BinaryDtypePlan>(module, "_BinaryDtypePlan")
-    .def_prop_ro("lhs_type_code",
-                 [](const BinaryDtypePlan& plan) { return type_code_to_int(plan.lhs_type); })
-    .def_prop_ro("rhs_type_code",
-                 [](const BinaryDtypePlan& plan) { return type_code_to_int(plan.rhs_type); })
-    .def_prop_ro("result_type_code",
-                 [](const BinaryDtypePlan& plan) { return type_code_to_int(plan.result_type); })
-    .def_prop_ro("op_code", [](const BinaryDtypePlan& plan) {
-      return static_cast<std::int32_t>(plan.op_code);
-    });
-  nb::class_<MultioutUnaryDtypePlan>(module, "_MultioutUnaryDtypePlan")
-    .def_prop_ro(
-      "input_type_code",
-      [](const MultioutUnaryDtypePlan& plan) { return type_code_to_int(plan.input_type); })
-    .def_prop_ro(
-      "result_type_codes",
-      [](const MultioutUnaryDtypePlan& plan) { return type_codes_to_list(plan.result_types); })
-    .def_prop_ro("op_code", [](const MultioutUnaryDtypePlan& plan) {
-      return static_cast<std::int32_t>(plan.op_code);
-    });
-  nb::class_<ReductionDtypePlan>(module, "_ReductionDtypePlan")
-    .def_prop_ro(
-      "numpy_accumulator_type_code",
-      [](const ReductionDtypePlan& plan) { return type_code_to_int(plan.numpy_accumulator_type); })
-    .def_prop_ro(
-      "task_accumulator_type_code",
-      [](const ReductionDtypePlan& plan) { return type_code_to_int(plan.task_accumulator_type); })
-    .def_prop_ro("output_type_code",
-                 [](const ReductionDtypePlan& plan) { return type_code_to_int(plan.output_type); })
-    .def_prop_ro("reduction_op_code", [](const ReductionDtypePlan& plan) {
-      return static_cast<std::int32_t>(plan.reduction_op_code);
-    });
   module.def("_is_available", []() { return true; });
-  module.def("_native_array_handle_kind", []() { return "NativeArrayHandle"; });
-  module.def("_descriptor_type_names", []() {
-    return nb::make_tuple(
-      "_UnaryUfuncDescriptor", "_BinaryUfuncDescriptor", "_MultioutUnaryUfuncDescriptor");
+  module.def("_find_unary_descriptor", [](const std::string& name) {
+    return descriptor_or_none(cupynumeric::ufunc::find_unary_ufunc_descriptor(name));
   });
-  module.def("_descriptor_probes", []() {
-    return nb::make_tuple(make_unary_descriptor_probe(),
-                          make_binary_descriptor_probe(),
-                          make_multiout_unary_descriptor_probe());
+  module.def("_find_binary_descriptor", [](const std::string& name) {
+    return descriptor_or_none(cupynumeric::ufunc::find_binary_ufunc_descriptor(name));
   });
-  module.def("_dtype_plan_type_names", []() {
-    return nb::make_tuple(
-      "_UnaryDtypePlan", "_BinaryDtypePlan", "_MultioutUnaryDtypePlan", "_ReductionDtypePlan");
-  });
-  module.def("_dtype_plan_probes", []() {
-    return nb::make_tuple(make_unary_dtype_plan_probe(),
-                          make_binary_dtype_plan_probe(),
-                          make_multiout_unary_dtype_plan_probe(),
-                          make_reduction_dtype_plan_probe());
-  });
-  module.def("_native_array_handle_capabilities", []() {
-    return nb::make_tuple("shape",
-                          "dtype",
-                          "writeability",
-                          "store",
-                          "result_allocation",
-                          "conversion",
-                          "task_launch",
-                          "ndarray_extraction",
-                          "ndarray_wrapping");
+  module.def("_find_multiout_unary_descriptor", [](const std::string& name) {
+    return descriptor_or_none(cupynumeric::ufunc::find_multiout_unary_ufunc_descriptor(name));
   });
   module.def("_from_store_raw_handle",
              &cupynumeric::ufunc::NativeArrayHandle::from_store_raw_handle,
