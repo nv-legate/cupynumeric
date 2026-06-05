@@ -45,6 +45,44 @@ class TestUfuncKindAndRepr:
 
 
 class TestUfuncNativeBridgeGuardrail:
+    def test_public_ufuncs_do_not_use_native_descriptors(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        class UnusedNativeDescriptor:
+            def __bool__(self) -> bool:
+                pytest.fail("public ufunc dispatch used a native descriptor")
+
+            def __getattribute__(self, name: str) -> object:
+                if name.startswith("__"):
+                    return object.__getattribute__(self, name)
+                pytest.fail(
+                    f"public ufunc dispatch read native descriptor.{name}"
+                )
+
+        descriptor = UnusedNativeDescriptor()
+        monkeypatch.setattr(num.negative, "_native_descriptor", descriptor)
+        monkeypatch.setattr(num.add, "_native_descriptor", descriptor)
+        monkeypatch.setattr(num.modf, "_native_descriptor", descriptor)
+
+        x_np = np.array([1.25, 2.5, 3.75], dtype=np.float64)
+        y_np = np.array([4.0, 5.0, 6.0], dtype=np.float64)
+        x = num.array(x_np)
+        y = num.array(y_np)
+
+        neg = num.negative(x)
+        add = num.add(x, y)
+        frac, whole = num.modf(x)
+        reduced = num.add.reduce(x)
+
+        expected_frac, expected_whole = np.modf(x_np)
+        assert np.array_equal(np.asarray(neg), np.negative(x_np))
+        assert np.array_equal(np.asarray(add), np.add(x_np, y_np))
+        assert np.array_equal(np.asarray(frac), expected_frac)
+        assert np.array_equal(np.asarray(whole), expected_whole)
+        assert np.array_equal(
+            np.asarray(reduced), np.asarray(np.add.reduce(x_np))
+        )
+
     def test_public_ufuncs_do_not_use_native_array_bridge(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
