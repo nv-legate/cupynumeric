@@ -53,13 +53,12 @@ def binary_resolver_kind(op: Any) -> str:
     return "common_type" if op._use_common_type else "match_signature"
 
 
-def assert_attached_descriptor_matches(attached: Any, expected: Any) -> None:
+def assert_attached_descriptor_key(
+    attached: Any, expected_kind: str, expected_name: str
+) -> None:
     assert attached is not None
-    assert attached.name == expected.name
-    assert attached.nin == expected.nin
-    assert attached.nout == expected.nout
-    assert attached.op_code == expected.op_code
-    assert attached.types == expected.types
+    assert attached.kind == expected_kind
+    assert attached.name == expected_name
 
 
 def test_private_ufunc_module_importable() -> None:
@@ -87,8 +86,12 @@ def test_native_descriptors_match_python_factory_metadata() -> None:
     assert module._find_unary_descriptor("missing") is None
     assert module._find_binary_descriptor("missing") is None
     assert module._find_multiout_unary_descriptor("missing") is None
+    assert module._has_unary_descriptor("missing") is False
+    assert module._has_binary_descriptor("missing") is False
+    assert module._has_multiout_unary_descriptor("missing") is False
 
     negative_desc = module._find_unary_descriptor("negative")
+    assert module._has_unary_descriptor("negative") is True
     assert isinstance(negative_desc, module._UnaryUfuncDescriptor)
     assert negative_desc.name == negative.__name__
     assert negative_desc.nin == negative.nin
@@ -97,11 +100,12 @@ def test_native_descriptors_match_python_factory_metadata() -> None:
     assert negative_desc.types == unary_factory_signatures(negative)
     assert negative_desc.dtype_op_code_overrides == []
     assert negative_desc.post_resolution_policy == "none"
-    assert_attached_descriptor_matches(
-        negative._native_descriptor, negative_desc
+    assert_attached_descriptor_key(
+        negative._native_descriptor_key, "unary", negative_desc.name
     )
 
     add_desc = module._find_binary_descriptor("add")
+    assert module._has_binary_descriptor("add") is True
     assert isinstance(add_desc, module._BinaryUfuncDescriptor)
     assert add_desc.name == add.__name__
     assert add_desc.nin == add.nin
@@ -111,7 +115,9 @@ def test_native_descriptors_match_python_factory_metadata() -> None:
     assert add_desc.types == binary_factory_signatures(add)
     assert add_desc.dtype_resolver_kind == binary_resolver_kind(add)
     assert add_desc.post_resolution_policy == "none"
-    assert_attached_descriptor_matches(add._native_descriptor, add_desc)
+    assert_attached_descriptor_key(
+        add._native_descriptor_key, "binary", add_desc.name
+    )
 
     ldexp_desc = module._find_binary_descriptor("ldexp")
     assert isinstance(ldexp_desc, module._BinaryUfuncDescriptor)
@@ -121,7 +127,9 @@ def test_native_descriptors_match_python_factory_metadata() -> None:
     assert ldexp_desc.types == binary_factory_signatures(ldexp)
     assert ldexp_desc.dtype_resolver_kind == binary_resolver_kind(ldexp)
     assert ldexp_desc.post_resolution_policy == "none"
-    assert_attached_descriptor_matches(ldexp._native_descriptor, ldexp_desc)
+    assert_attached_descriptor_key(
+        ldexp._native_descriptor_key, "binary", ldexp_desc.name
+    )
 
     less_desc = module._find_binary_descriptor("less")
     assert isinstance(less_desc, module._BinaryUfuncDescriptor)
@@ -131,9 +139,12 @@ def test_native_descriptors_match_python_factory_metadata() -> None:
     assert less_desc.types == relation_types_of(all_dtypes)
     assert less_desc.dtype_resolver_kind == binary_resolver_kind(less)
     assert less_desc.post_resolution_policy == "comparison"
-    assert_attached_descriptor_matches(less._native_descriptor, less_desc)
+    assert_attached_descriptor_key(
+        less._native_descriptor_key, "binary", less_desc.name
+    )
 
     frexp_desc = module._find_multiout_unary_descriptor("frexp")
+    assert module._has_multiout_unary_descriptor("frexp") is True
     assert isinstance(frexp_desc, module._MultioutUnaryUfuncDescriptor)
     assert frexp_desc.name == frexp.__name__
     assert frexp_desc.nin == frexp.nin
@@ -141,7 +152,9 @@ def test_native_descriptors_match_python_factory_metadata() -> None:
     assert frexp_desc.op_code == UnaryOpCode.FREXP
     assert frexp_desc.types == multiout_unary_factory_signatures(frexp)
     assert frexp_desc.post_resolution_policy == "none"
-    assert_attached_descriptor_matches(frexp._native_descriptor, frexp_desc)
+    assert_attached_descriptor_key(
+        frexp._native_descriptor_key, "multiout_unary", frexp_desc.name
+    )
 
 
 def test_ndarray_extracts_native_array_handle() -> None:

@@ -27,9 +27,10 @@ namespace cupynumeric::ufunc {
 
 inline constexpr std::int32_t MAX_DESCRIPTOR_SIGNATURE_INPUTS  = 2;
 inline constexpr std::int32_t MAX_DESCRIPTOR_SIGNATURE_OUTPUTS = 2;
+inline constexpr std::int32_t MAX_DESCRIPTOR_SIGNATURE_TEXT_CHARS =
+  MAX_DESCRIPTOR_SIGNATURE_INPUTS + MAX_DESCRIPTOR_SIGNATURE_OUTPUTS;
 
 struct UfuncSignature {
-  std::string_view text;
   std::int32_t nin{0};
   std::int32_t nout{0};
   std::array<char, MAX_DESCRIPTOR_SIGNATURE_INPUTS> input_dtypes{};
@@ -39,6 +40,11 @@ struct UfuncSignature {
   std::array<legate::Type::Code, MAX_DESCRIPTOR_SIGNATURE_OUTPUTS> output_type_codes{
     legate::Type::Code::NIL, legate::Type::Code::NIL};
   bool valid{false};
+};
+
+struct UfuncSignatureText {
+  std::array<char, MAX_DESCRIPTOR_SIGNATURE_TEXT_CHARS> chars{};
+  std::int32_t size{0};
 };
 
 [[nodiscard]] constexpr std::optional<legate::Type::Code> type_code_from_dtype_char(
@@ -97,7 +103,7 @@ namespace detail {
 
 [[nodiscard]] constexpr UfuncSignature parse_unary_signature(std::string_view text) noexcept
 {
-  UfuncSignature result{text};
+  UfuncSignature result{};
   if (text.empty() || text.size() > MAX_DESCRIPTOR_SIGNATURE_OUTPUTS + 1) {
     return result;
   }
@@ -127,7 +133,7 @@ namespace detail {
 
 [[nodiscard]] constexpr UfuncSignature parse_binary_signature(std::string_view text) noexcept
 {
-  UfuncSignature result{text};
+  UfuncSignature result{};
   if (text.empty() || (text.size() != 1 && text.size() != 3)) {
     return result;
   }
@@ -182,6 +188,33 @@ template <std::size_t SIZE>
     }
   }
   return true;
+}
+
+[[nodiscard]] constexpr UfuncSignatureText signature_text(const UfuncSignature& signature) noexcept
+{
+  UfuncSignatureText result{};
+  if (!signature.valid) {
+    return result;
+  }
+
+  if (signature.nout == 1 && signature.input_dtypes[0] == signature.output_dtypes[0] &&
+      (signature.nin == 1 || signature.input_dtypes[1] == signature.input_dtypes[0])) {
+    result.chars[0] = signature.input_dtypes[0];
+    result.size     = 1;
+    return result;
+  }
+
+  for (std::int32_t idx = 0; idx < signature.nin; ++idx) {
+    result.chars[static_cast<std::size_t>(result.size)] =
+      signature.input_dtypes[static_cast<std::size_t>(idx)];
+    ++result.size;
+  }
+  for (std::int32_t idx = 0; idx < signature.nout; ++idx) {
+    result.chars[static_cast<std::size_t>(result.size)] =
+      signature.output_dtypes[static_cast<std::size_t>(idx)];
+    ++result.size;
+  }
+  return result;
 }
 
 }  // namespace cupynumeric::ufunc

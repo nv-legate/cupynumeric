@@ -32,12 +32,18 @@ namespace {
 namespace ufunc = cupynumeric::ufunc;
 using Code      = legate::Type::Code;
 
+std::string signature_text_string(const ufunc::UfuncSignature& signature)
+{
+  const auto text = ufunc::signature_text(signature);
+  return std::string(text.chars.data(), static_cast<std::size_t>(text.size));
+}
+
 std::vector<std::string> signature_texts(legate::Span<const ufunc::UfuncSignature> signatures)
 {
   std::vector<std::string> result;
   result.reserve(signatures.size());
   for (auto signature : signatures) {
-    result.emplace_back(signature.text);
+    result.emplace_back(signature_text_string(signature));
   }
   return result;
 }
@@ -77,7 +83,7 @@ TEST(UfuncSignatureParser, ParsesUnarySignatures)
 {
   auto signature = ufunc::parse_unary_signature("d");
   ASSERT_TRUE(signature.valid);
-  EXPECT_EQ(signature.text, "d");
+  EXPECT_EQ(signature_text_string(signature), "d");
   EXPECT_EQ(signature.nin, 1);
   EXPECT_EQ(signature.nout, 1);
   EXPECT_EQ(signature.input_dtypes[0], 'd');
@@ -105,7 +111,7 @@ TEST(UfuncSignatureParser, ParsesBinarySignatures)
 {
   auto signature = ufunc::parse_binary_signature("i");
   ASSERT_TRUE(signature.valid);
-  EXPECT_EQ(signature.text, "i");
+  EXPECT_EQ(signature_text_string(signature), "i");
   EXPECT_EQ(signature.nin, 2);
   EXPECT_EQ(signature.nout, 1);
   EXPECT_EQ(signature.input_type_codes[0], Code::INT32);

@@ -45,24 +45,28 @@ class TestUfuncKindAndRepr:
 
 
 class TestUfuncNativeBridgeGuardrail:
-    def test_public_ufuncs_do_not_use_native_descriptors(
+    def test_public_ufuncs_do_not_use_native_descriptor_keys(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        class UnusedNativeDescriptor:
+        class UnusedNativeDescriptorKey:
             def __bool__(self) -> bool:
-                pytest.fail("public ufunc dispatch used a native descriptor")
+                pytest.fail(
+                    "public ufunc dispatch used a native descriptor key"
+                )
 
             def __getattribute__(self, name: str) -> object:
                 if name.startswith("__"):
                     return object.__getattribute__(self, name)
                 pytest.fail(
-                    f"public ufunc dispatch read native descriptor.{name}"
+                    f"public ufunc dispatch read native descriptor key.{name}"
                 )
 
-        descriptor = UnusedNativeDescriptor()
-        monkeypatch.setattr(num.negative, "_native_descriptor", descriptor)
-        monkeypatch.setattr(num.add, "_native_descriptor", descriptor)
-        monkeypatch.setattr(num.modf, "_native_descriptor", descriptor)
+        descriptor_key = UnusedNativeDescriptorKey()
+        monkeypatch.setattr(
+            num.negative, "_native_descriptor_key", descriptor_key
+        )
+        monkeypatch.setattr(num.add, "_native_descriptor_key", descriptor_key)
+        monkeypatch.setattr(num.modf, "_native_descriptor_key", descriptor_key)
 
         x_np = np.array([1.25, 2.5, 3.75], dtype=np.float64)
         y_np = np.array([4.0, 5.0, 6.0], dtype=np.float64)

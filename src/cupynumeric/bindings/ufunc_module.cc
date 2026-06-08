@@ -41,7 +41,8 @@ nb::list signatures_to_list(legate::Span<const UfuncSignature> signatures)
 {
   nb::list result;
   for (auto signature : signatures) {
-    result.append(std::string{signature.text});
+    const auto text = cupynumeric::ufunc::signature_text(signature);
+    result.append(std::string(text.chars.data(), static_cast<std::size_t>(text.size)));
   }
   return result;
 }
@@ -153,11 +154,20 @@ NB_MODULE(ufunc, module)
   module.def("_find_unary_descriptor", [](const std::string& name) {
     return descriptor_or_none(cupynumeric::ufunc::find_unary_ufunc_descriptor(name));
   });
+  module.def("_has_unary_descriptor", [](const std::string& name) {
+    return cupynumeric::ufunc::find_unary_ufunc_descriptor(name) != nullptr;
+  });
   module.def("_find_binary_descriptor", [](const std::string& name) {
     return descriptor_or_none(cupynumeric::ufunc::find_binary_ufunc_descriptor(name));
   });
+  module.def("_has_binary_descriptor", [](const std::string& name) {
+    return cupynumeric::ufunc::find_binary_ufunc_descriptor(name) != nullptr;
+  });
   module.def("_find_multiout_unary_descriptor", [](const std::string& name) {
     return descriptor_or_none(cupynumeric::ufunc::find_multiout_unary_ufunc_descriptor(name));
+  });
+  module.def("_has_multiout_unary_descriptor", [](const std::string& name) {
+    return cupynumeric::ufunc::find_multiout_unary_ufunc_descriptor(name) != nullptr;
   });
   module.def("_from_store_raw_handle",
              &cupynumeric::ufunc::NativeArrayHandle::from_store_raw_handle,
