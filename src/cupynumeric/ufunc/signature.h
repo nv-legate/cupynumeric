@@ -33,6 +33,7 @@ inline constexpr std::int32_t MAX_DESCRIPTOR_SIGNATURE_TEXT_CHARS =
 struct UfuncSignature {
   std::int32_t nin{0};
   std::int32_t nout{0};
+  std::int32_t text_size{0};
   std::array<char, MAX_DESCRIPTOR_SIGNATURE_INPUTS> input_dtypes{};
   std::array<char, MAX_DESCRIPTOR_SIGNATURE_OUTPUTS> output_dtypes{};
   std::array<legate::Type::Code, MAX_DESCRIPTOR_SIGNATURE_INPUTS> input_type_codes{
@@ -108,7 +109,8 @@ namespace detail {
     return result;
   }
 
-  result.nin = 1;
+  result.nin       = 1;
+  result.text_size = static_cast<std::int32_t>(text.size());
   if (!detail::set_input_dtype(result, 0, text[0])) {
     return result;
   }
@@ -138,8 +140,9 @@ namespace detail {
     return result;
   }
 
-  result.nin  = 2;
-  result.nout = 1;
+  result.nin       = 2;
+  result.nout      = 1;
+  result.text_size = static_cast<std::int32_t>(text.size());
   if (text.size() == 1) {
     if (!detail::set_input_dtype(result, 0, text[0]) ||
         !detail::set_input_dtype(result, 1, text[0]) ||
@@ -197,8 +200,7 @@ template <std::size_t SIZE>
     return result;
   }
 
-  if (signature.nout == 1 && signature.input_dtypes[0] == signature.output_dtypes[0] &&
-      (signature.nin == 1 || signature.input_dtypes[1] == signature.input_dtypes[0])) {
+  if (signature.text_size == 1) {
     result.chars[0] = signature.input_dtypes[0];
     result.size     = 1;
     return result;
