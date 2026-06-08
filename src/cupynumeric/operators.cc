@@ -585,7 +585,9 @@ NDArray diag(NDArray v, int32_t k)
   int32_t dim = v.dim();
   switch (dim) {
     case 0: throw std::invalid_argument("Input must be 1- or 2-d");
-    case 1: return v.diagonal(k, 0, 1, false);
+    // For 1-D input we construct a diagonal matrix. NDArray::diagonal() rejects explicit axes for
+    // 1-D arrays, so only the offset may be passed here.
+    case 1: return v.diagonal(k);
     case 2: return v.diagonal(k, 0, 1, true);
     default: throw std::invalid_argument("diag requires 1- or 2-D array, use diagonal instead");
   }

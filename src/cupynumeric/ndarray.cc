@@ -224,7 +224,7 @@ NDArray NDArray::operator>(const legate::Scalar& other) const
   return operator>(NDArray(std::move(scalar)));
 }
 
-NDArray NDArray::operator[](std::initializer_list<slice> slices) const
+NDArray NDArray::operator[](std::initializer_list<slice_index> slices) const
 {
   if (slices.size() > static_cast<size_t>(dim())) {
     std::string err_msg = "Can't slice a " + std::to_string(dim()) + "-D ndarray with " +
@@ -235,8 +235,16 @@ NDArray NDArray::operator[](std::initializer_list<slice> slices) const
   uint32_t dim = 0;
   auto sliced  = store_;
   for (const auto& sl : slices) {
-    sliced = sliced.slice(dim, sl);
-    ++dim;
+    if (std::holds_alternative<slice>(sl)) {
+      sliced = sliced.slice(dim, std::get<slice>(sl));
+      ++dim;
+    } else {
+      auto index = std::get<std::int64_t>(sl);
+      if (index < 0) {
+        index += static_cast<std::int64_t>(sliced.extents().data()[dim]);
+      }
+      sliced = sliced.project(dim, index);
+    }
   }
 
   return NDArray(std::move(sliced));
@@ -801,6 +809,11 @@ NDArray NDArray::as_type(const legate::Type& type) const
   auto out = runtime->create_array(shape(), type);
 
   if (size() == 0) {
+    return out;
+  }
+
+  if (this->type() == type) {
+    out.assign(*this);
     return out;
   }
 
@@ -1379,10 +1392,16 @@ void NDArray::diag_task(NDArray rhs, int32_t offset, int32_t naxes, bool extract
       matrix = matrix.slice(0, slice(-offset));
     }
 
-    if (shape()[0] < shape()[1]) {
-      diag = diag.promote(1, shape()[1]);
+    // Promote the 1-D diagonal to align with the (possibly sliced) matrix view. The matrix
+    // extents must be used here rather than the square output shape(): a negative offset slices
+    // axis 0, making the view taller-than-wide, so the diagonal has to be promoted along axis 1
+    // instead of axis 0.
+    auto mat_rows = matrix.extents().data()[0];
+    auto mat_cols = matrix.extents().data()[1];
+    if (mat_rows < mat_cols) {
+      diag = diag.promote(1, mat_cols);
     } else {
-      diag = diag.promote(0, shape()[0]);
+      diag = diag.promote(0, mat_rows);
     }
   }
 

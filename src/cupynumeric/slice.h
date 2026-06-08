@@ -16,12 +16,18 @@
 
 #pragma once
 
+#include <legate/data/slice.h>
+
+#include <cstdint>
 #include <optional>
+#include <variant>
 
 namespace cupynumeric {
 
 using slice = legate::Slice;
 
 constexpr auto open = legate::Slice::OPEN;
+
+using slice_index = std::variant<slice, std::int64_t>;
 
 }  // namespace cupynumeric
