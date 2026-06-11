@@ -763,8 +763,11 @@ class binary_ufunc(ufunc[BinaryOpCode]):
         red_code: UnaryRedCode | None = None,
         use_common_type: bool = True,
         post_resolution_check: PostResolutionCheckFunc | None = None,
+        native_ufunc_name: str | None = None,
     ) -> None:
-        super().__init__(name, doc, op_code)
+        super().__init__(
+            name, doc, op_code, native_ufunc_name=native_ufunc_name
+        )
 
         self._types = types
         assert len(self._types)
@@ -1128,8 +1131,8 @@ def create_binary_ufunc(
         red_code=red_code,
         use_common_type=use_common_type,
         post_resolution_check=post_resolution_check,
-    )
-    result._native_ufunc_name = (
-        name if _NATIVE_UFUNC_MODULE._has_native_ufunc(name) else None
+        native_ufunc_name=(
+            name if _NATIVE_UFUNC_MODULE._has_native_ufunc(name) else None
+        ),
     )
     return result
