@@ -174,9 +174,18 @@ void vadv(cupynumeric::NDArray utens_stage,
   const auto bet_m = sc(BET_M, ft);
   const auto bet_p = sc(BET_P, ft);
 
-  auto ccol     = cupynumeric::zeros({I, J, static_cast<std::uint64_t>(K)}, ft);
-  auto dcol     = cupynumeric::zeros({I, J, static_cast<std::uint64_t>(K)}, ft);
-  auto data_col = cupynumeric::zeros({I, J}, ft);
+  // Note: we are avoiding using cupynumeric::zeros here because if we do so, then
+  // the array will utilize Legate Fill ops which are then called on each slice.
+  // This results in poor performance as each fill on a slice about 10 ms while the vadv computation
+  // is on the order of O(10 us).
+  auto ccol     = cupynumeric::array({I, J, static_cast<std::uint64_t>(K)}, ft);
+  auto dcol     = cupynumeric::array({I, J, static_cast<std::uint64_t>(K)}, ft);
+  auto data_col = cupynumeric::array({I, J}, ft);
+
+  const auto zero = sc(0.0, ft);
+  ccol.assign(zero);
+  dcol.assign(zero);
+  data_col.assign(zero);
 
   // Reciprocal helper: the C++ API only offers NDArray / Scalar, so 1.0 / x is expressed as a
   // single-element ones array divided by x, relying on broadcasting to x's shape.
