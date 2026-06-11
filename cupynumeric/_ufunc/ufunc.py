@@ -647,9 +647,17 @@ class multiout_unary_ufunc(ufunc[UnaryOpCode]):
     _nin = 1
 
     def __init__(
-        self, name: str, doc: str, op_code: UnaryOpCode, types: dict[Any, Any]
+        self,
+        name: str,
+        doc: str,
+        op_code: UnaryOpCode,
+        types: dict[Any, Any],
+        *,
+        native_ufunc_name: str | None = None,
     ) -> None:
-        super().__init__(name, doc, op_code)
+        super().__init__(
+            name, doc, op_code, native_ufunc_name=native_ufunc_name
+        )
 
         self._types = types
         assert len(self._types)
@@ -1080,11 +1088,15 @@ def create_multiout_unary_ufunc(
 ) -> multiout_unary_ufunc:
     doc = _MULTIOUT_UNARY_DOCSTRING_TEMPLATE.format(summary, name)
     types_dict = dict(_parse_unary_ufunc_type(ty) for ty in types)
-    result = multiout_unary_ufunc(name, doc, op_code, types_dict)
-    result._native_ufunc_name = (
-        name if _NATIVE_UFUNC_MODULE._has_native_ufunc(name) else None
+    return multiout_unary_ufunc(
+        name,
+        doc,
+        op_code,
+        types_dict,
+        native_ufunc_name=(
+            name if _NATIVE_UFUNC_MODULE._has_native_ufunc(name) else None
+        ),
     )
-    return result
 
 
 def _parse_binary_ufunc_type(ty: str) -> tuple[tuple[str, str], str]:
