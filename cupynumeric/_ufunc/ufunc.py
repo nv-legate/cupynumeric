@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from importlib import import_module
-from typing import TYPE_CHECKING, Generic, NamedTuple, TypeVar, cast
+from typing import TYPE_CHECKING, Generic, Protocol, TypeVar, cast
 
 import numpy as np
 
@@ -220,42 +220,15 @@ def _check_where(where: Any) -> None:
 
 
 _MISSING = object()
-_NATIVE_UFUNC_MODULE: object | None = _MISSING
 
 
-class _NativeDescriptorKey(NamedTuple):
-    kind: str
-    name: str
+class _NativeUfuncModule(Protocol):
+    def _has_native_ufunc(self, name: str) -> bool: ...
 
 
-def _get_native_ufunc_module() -> object | None:
-    global _NATIVE_UFUNC_MODULE
-
-    if _NATIVE_UFUNC_MODULE is _MISSING:
-        try:
-            _NATIVE_UFUNC_MODULE = import_module("cupynumeric._lib.ufunc")
-        except ModuleNotFoundError as ex:
-            if ex.name != "cupynumeric._lib.ufunc":
-                raise
-            _NATIVE_UFUNC_MODULE = None
-
-    return _NATIVE_UFUNC_MODULE
-
-
-def _find_native_descriptor_key(
-    kind: str, name: str
-) -> _NativeDescriptorKey | None:
-    native_ufunc_module = _get_native_ufunc_module()
-    if native_ufunc_module is None:
-        return None
-
-    lookup = getattr(native_ufunc_module, f"_has_{kind}_descriptor", None)
-    if lookup is None:
-        return None
-    lookup_func = cast(Callable[[str], bool], lookup)
-    if not lookup_func(name):
-        return None
-    return _NativeDescriptorKey(kind, name)
+_NATIVE_UFUNC_MODULE = cast(
+    _NativeUfuncModule, import_module("cupynumeric._lib.ufunc")
+)
 
 
 def _default_post_resolution_check(
@@ -290,7 +263,7 @@ class ufunc(Generic[T]):
     def __init__(self, name: str, doc: str, op_code: T) -> None:
         self._name = name
         self._op_code = op_code
-        self._native_descriptor_key: _NativeDescriptorKey | None = None
+        self._native_ufunc_name: str | None = None
         self.__doc__ = doc
 
     @property
@@ -1080,7 +1053,9 @@ def create_unary_ufunc(
     doc = _UNARY_DOCSTRING_TEMPLATE.format(summary, name)
     types_dict = dict(_parse_unary_ufunc_type(ty) for ty in types)
     result = unary_ufunc(name, doc, op_code, types_dict, overrides)
-    result._native_descriptor_key = _find_native_descriptor_key("unary", name)
+    result._native_ufunc_name = (
+        name if _NATIVE_UFUNC_MODULE._has_native_ufunc(name) else None
+    )
     return result
 
 
@@ -1090,8 +1065,8 @@ def create_multiout_unary_ufunc(
     doc = _MULTIOUT_UNARY_DOCSTRING_TEMPLATE.format(summary, name)
     types_dict = dict(_parse_unary_ufunc_type(ty) for ty in types)
     result = multiout_unary_ufunc(name, doc, op_code, types_dict)
-    result._native_descriptor_key = _find_native_descriptor_key(
-        "multiout_unary", name
+    result._native_ufunc_name = (
+        name if _NATIVE_UFUNC_MODULE._has_native_ufunc(name) else None
     )
     return result
 
@@ -1126,5 +1101,7 @@ def create_binary_ufunc(
         use_common_type=use_common_type,
         post_resolution_check=post_resolution_check,
     )
-    result._native_descriptor_key = _find_native_descriptor_key("binary", name)
+    result._native_ufunc_name = (
+        name if _NATIVE_UFUNC_MODULE._has_native_ufunc(name) else None
+    )
     return result
