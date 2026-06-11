@@ -232,6 +232,10 @@ int main(int argc, char** argv)
     .add_option_int("--precision", config.precision)
     .parse_command_line(argc, argv);
 
+  if (config.N <= 0) {
+    throw std::invalid_argument("--num must be strictly positive");
+  }
+
   double total_time      = 0.0;
   int num_runs           = config.benchmark;
   std::int64_t num_iters = 0;

@@ -175,8 +175,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--size",
         type=str,
-        nargs="+",
-        default=["S"],
+        default="S",
         choices=list(SIZES),
         help="problem size preset (from vadv.json); ignored when --dim is set",
     )

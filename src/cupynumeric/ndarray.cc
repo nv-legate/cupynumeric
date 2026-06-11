@@ -238,12 +238,15 @@ NDArray NDArray::operator[](std::initializer_list<slice_index> slices) const
     if (std::holds_alternative<slice>(sl)) {
       sliced = sliced.slice(dim, std::get<slice>(sl));
       ++dim;
-    } else {
+    } else if (std::holds_alternative<std::int64_t>(sl)) {
       auto index = std::get<std::int64_t>(sl);
       if (index < 0) {
-        index += static_cast<std::int64_t>(sliced.extents().data()[dim]);
+        index += static_cast<std::uint64_t>(sliced.extents().data()[dim]);
       }
       sliced = sliced.project(dim, index);
+    } else if (std::holds_alternative<std::uint64_t>(sl)) {
+      auto index = std::get<std::uint64_t>(sl);
+      sliced     = sliced.project(dim, index);
     }
   }
 

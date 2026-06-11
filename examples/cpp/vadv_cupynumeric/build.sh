@@ -14,9 +14,26 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-legate_root=`python -c 'import legate.install_info as i; from pathlib import Path; print(Path(i.libpath).parent.resolve())'`
-echo "Using Legate at $legate_root"
-cupynumeric_root=`python -c 'import cupynumeric.install_info as i; from pathlib import Path; print(Path(i.libpath).parent.resolve())'`
-echo "Using cuPyNumeric at $cupynumeric_root"
+set -e
+
+legate_root=$(python -c 'import legate.install_info as i; from pathlib import Path; print(Path(i.libpath).parent.resolve())') || {
+    echo "legate not installed" >&2
+    exit 1
+}
+if [[ -z "${legate_root}" ]]; then
+    echo "legate not installed" >&2
+    exit 1
+fi
+echo "Using Legate at ${legate_root}"
+
+cupynumeric_root=$(python -c 'import cupynumeric.install_info as i; from pathlib import Path; print(Path(i.libpath).parent.resolve())') || {
+    echo "cupynumeric not installed" >&2
+    exit 1
+}
+if [[ -z "${cupynumeric_root}" ]]; then
+    echo "cupynumeric not installed" >&2
+    exit 1
+fi
+echo "Using cuPyNumeric at ${cupynumeric_root}"
 cmake -S . -B build -D legate_ROOT="$legate_root" -D cupynumeric_ROOT="$cupynumeric_root" -D CMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build --parallel 8

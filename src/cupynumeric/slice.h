@@ -28,6 +28,6 @@ using slice = legate::Slice;
 
 constexpr auto open = legate::Slice::OPEN;
 
-using slice_index = std::variant<slice, std::int64_t>;
+using slice_index = std::variant<slice, std::int64_t, std::uint64_t>;
 
 }  // namespace cupynumeric
