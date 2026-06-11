@@ -260,10 +260,17 @@ class ufunc(Generic[T]):
     _nout: int
     _op_code: T
 
-    def __init__(self, name: str, doc: str, op_code: T) -> None:
+    def __init__(
+        self,
+        name: str,
+        doc: str,
+        op_code: T,
+        *,
+        native_ufunc_name: str | None = None,
+    ) -> None:
         self._name = name
         self._op_code = op_code
-        self._native_ufunc_name: str | None = None
+        self._native_ufunc_name = native_ufunc_name
         self.__doc__ = doc
 
     @property
@@ -516,8 +523,12 @@ class unary_ufunc(ufunc[UnaryOpCode]):
         op_code: UnaryOpCode,
         types: dict[str, str],
         overrides: dict[str, UnaryOpCode],
+        *,
+        native_ufunc_name: str | None = None,
     ) -> None:
-        super().__init__(name, doc, op_code)
+        super().__init__(
+            name, doc, op_code, native_ufunc_name=native_ufunc_name
+        )
 
         self._types = types
         assert len(self._types)
@@ -1052,11 +1063,16 @@ def create_unary_ufunc(
 ) -> unary_ufunc:
     doc = _UNARY_DOCSTRING_TEMPLATE.format(summary, name)
     types_dict = dict(_parse_unary_ufunc_type(ty) for ty in types)
-    result = unary_ufunc(name, doc, op_code, types_dict, overrides)
-    result._native_ufunc_name = (
-        name if _NATIVE_UFUNC_MODULE._has_native_ufunc(name) else None
+    return unary_ufunc(
+        name,
+        doc,
+        op_code,
+        types_dict,
+        overrides,
+        native_ufunc_name=(
+            name if _NATIVE_UFUNC_MODULE._has_native_ufunc(name) else None
+        ),
     )
-    return result
 
 
 def create_multiout_unary_ufunc(
