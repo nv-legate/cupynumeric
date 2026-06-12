@@ -171,9 +171,17 @@ TEST(UfuncSignatureParser, RejectsInvalidSignatures)
 
 TEST(UfuncDescriptorRegistry, FindsRegisteredDescriptorsByName)
 {
+  EXPECT_NE(ufunc::find_unary_ufunc_descriptor("absolute"), nullptr);
   EXPECT_NE(ufunc::find_unary_ufunc_descriptor("negative"), nullptr);
+  EXPECT_NE(ufunc::find_unary_ufunc_descriptor("sqrt"), nullptr);
+  EXPECT_NE(ufunc::find_unary_ufunc_descriptor("exp"), nullptr);
+  EXPECT_NE(ufunc::find_unary_ufunc_descriptor("log"), nullptr);
   EXPECT_NE(ufunc::find_unary_ufunc_descriptor("invert"), nullptr);
   EXPECT_NE(ufunc::find_binary_ufunc_descriptor("add"), nullptr);
+  EXPECT_NE(ufunc::find_binary_ufunc_descriptor("subtract"), nullptr);
+  EXPECT_NE(ufunc::find_binary_ufunc_descriptor("multiply"), nullptr);
+  EXPECT_NE(ufunc::find_binary_ufunc_descriptor("true_divide"), nullptr);
+  EXPECT_NE(ufunc::find_binary_ufunc_descriptor("greater"), nullptr);
   EXPECT_NE(ufunc::find_binary_ufunc_descriptor("ldexp"), nullptr);
   EXPECT_NE(ufunc::find_binary_ufunc_descriptor("less"), nullptr);
   EXPECT_NE(ufunc::find_multiout_unary_ufunc_descriptor("modf"), nullptr);
@@ -230,6 +238,17 @@ TEST(UfuncDescriptorRegistry, FindsDescriptorsByName)
 
 TEST(UfuncDescriptorRegistry, StoresSpecializedSignatureMetadata)
 {
+  const auto* sqrt = ufunc::find_unary_ufunc_descriptor("sqrt");
+  ASSERT_NE(sqrt, nullptr);
+  EXPECT_EQ(sqrt->op_code(), cupynumeric::UnaryOpCode::SQRT);
+  expect_unary_signatures(sqrt->signatures(), "efd");
+
+  const auto* true_divide = ufunc::find_binary_ufunc_descriptor("true_divide");
+  ASSERT_NE(true_divide, nullptr);
+  EXPECT_EQ(true_divide->op_code(), cupynumeric::BinaryOpCode::DIVIDE);
+  EXPECT_FALSE(true_divide->reduction_op_code().has_value());
+  expect_binary_signatures(true_divide->signatures(), "efd");
+
   const auto* invert = ufunc::find_unary_ufunc_descriptor("invert");
   ASSERT_NE(invert, nullptr);
   expect_unary_signatures(invert->signatures(), "?bBhHiIlLqQ");
@@ -259,6 +278,17 @@ TEST(UfuncDescriptorRegistry, StoresSpecializedSignatureMetadata)
 
 TEST(UfuncDescriptorRegistry, BuildsComparisonSignaturesFromAllTypes)
 {
+  const auto* greater = ufunc::find_binary_ufunc_descriptor("greater");
+  ASSERT_NE(greater, nullptr);
+  EXPECT_EQ(greater->op_code(), cupynumeric::BinaryOpCode::GREATER);
+  EXPECT_FALSE(greater->reduction_op_code().has_value());
+  EXPECT_EQ(greater->dtype_resolver_kind(), ufunc::DtypeResolverKind::COMMON_TYPE);
+  EXPECT_EQ(greater->post_resolution_policy(), ufunc::PostResolutionPolicy::COMPARISON);
+  expect_relation_signatures(greater->signatures(), "efd");
+  EXPECT_EQ(greater->signatures()[2].input_type_codes[0], Code::FLOAT64);
+  EXPECT_EQ(greater->signatures()[2].input_type_codes[1], Code::FLOAT64);
+  EXPECT_EQ(greater->signatures()[2].output_type_codes[0], Code::BOOL);
+
   const auto* less = ufunc::find_binary_ufunc_descriptor("less");
   ASSERT_NE(less, nullptr);
   EXPECT_EQ(less->op_code(), cupynumeric::BinaryOpCode::LESS);

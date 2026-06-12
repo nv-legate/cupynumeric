@@ -89,6 +89,10 @@ inline constexpr auto kRelationAllTypeStorage = relation_type_storage(kAllTypes)
 
 inline constexpr auto kRelationAllTypes = relation_types_from_storage(kRelationAllTypeStorage);
 
+inline constexpr auto kRelationFloatTypeStorage = relation_type_storage(kFloatTypes);
+
+inline constexpr auto kRelationFloatTypes = relation_types_from_storage(kRelationFloatTypeStorage);
+
 inline constexpr std::array<std::string_view, 3> kLdexpTypes{"eie", "fif", "did"};
 
 inline constexpr std::array<std::string_view, 3> kModfTypes{"eee", "fff", "ddd"};
@@ -97,33 +101,62 @@ inline constexpr std::array<std::string_view, 3> kFrexpTypes{"eei", "ffi", "ddi"
 
 inline constexpr auto kAllButBooleanUnarySignatures = parse_unary_signatures(kAllButBooleanTypes);
 
+inline constexpr auto kFloatUnarySignatures = parse_unary_signatures(kFloatTypes);
+
 inline constexpr auto kInvertUnarySignatures = parse_unary_signatures(kInvertTypes);
 
 inline constexpr auto kAllBinarySignatures = parse_binary_signatures(kAllTypes);
 
+inline constexpr auto kFloatBinarySignatures = parse_binary_signatures(kFloatTypes);
+
 inline constexpr auto kLdexpBinarySignatures = parse_binary_signatures(kLdexpTypes);
 
 inline constexpr auto kRelationAllBinarySignatures = parse_binary_signatures(kRelationAllTypes);
+
+inline constexpr auto kRelationFloatBinarySignatures = parse_binary_signatures(kRelationFloatTypes);
 
 inline constexpr auto kModfMultioutUnarySignatures = parse_unary_signatures(kModfTypes);
 
 inline constexpr auto kFrexpMultioutUnarySignatures = parse_unary_signatures(kFrexpTypes);
 
 static_assert(all_signatures_valid(kAllButBooleanUnarySignatures));
+static_assert(all_signatures_valid(kFloatUnarySignatures));
 static_assert(all_signatures_valid(kInvertUnarySignatures));
 static_assert(all_signatures_valid(kAllBinarySignatures));
+static_assert(all_signatures_valid(kFloatBinarySignatures));
 static_assert(all_signatures_valid(kLdexpBinarySignatures));
 static_assert(all_signatures_valid(kRelationAllBinarySignatures));
+static_assert(all_signatures_valid(kRelationFloatBinarySignatures));
 static_assert(all_signatures_valid(kModfMultioutUnarySignatures));
 static_assert(all_signatures_valid(kFrexpMultioutUnarySignatures));
 
 inline constexpr std::array<DtypeOpCodeOverride, 1> kInvertOverrides{
   DtypeOpCodeOverride{'?', UnaryOpCode::LOGICAL_NOT}};
 
-inline const std::array<UnaryUfuncDescriptor, 2> kUnaryDescriptors{
+inline const std::array<UnaryUfuncDescriptor, 6> kUnaryDescriptors{
+  UnaryUfuncDescriptor{"absolute",
+                       UnaryOpCode::ABSOLUTE,
+                       span_from(kFloatUnarySignatures),
+                       legate::Span<const DtypeOpCodeOverride>{},
+                       PostResolutionPolicy::NONE},
+  UnaryUfuncDescriptor{"exp",
+                       UnaryOpCode::EXP,
+                       span_from(kFloatUnarySignatures),
+                       legate::Span<const DtypeOpCodeOverride>{},
+                       PostResolutionPolicy::NONE},
+  UnaryUfuncDescriptor{"log",
+                       UnaryOpCode::LOG,
+                       span_from(kFloatUnarySignatures),
+                       legate::Span<const DtypeOpCodeOverride>{},
+                       PostResolutionPolicy::NONE},
   UnaryUfuncDescriptor{"negative",
                        UnaryOpCode::NEGATIVE,
                        span_from(kAllButBooleanUnarySignatures),
+                       legate::Span<const DtypeOpCodeOverride>{},
+                       PostResolutionPolicy::NONE},
+  UnaryUfuncDescriptor{"sqrt",
+                       UnaryOpCode::SQRT,
+                       span_from(kFloatUnarySignatures),
                        legate::Span<const DtypeOpCodeOverride>{},
                        PostResolutionPolicy::NONE},
   UnaryUfuncDescriptor{"invert",
@@ -132,13 +165,37 @@ inline const std::array<UnaryUfuncDescriptor, 2> kUnaryDescriptors{
                        span_from(kInvertOverrides),
                        PostResolutionPolicy::NONE}};
 
-inline const std::array<BinaryUfuncDescriptor, 3> kBinaryDescriptors{
+inline const std::array<BinaryUfuncDescriptor, 7> kBinaryDescriptors{
   BinaryUfuncDescriptor{"add",
                         BinaryOpCode::ADD,
                         UnaryRedCode::SUM,
                         span_from(kAllBinarySignatures),
                         DtypeResolverKind::COMMON_TYPE,
                         PostResolutionPolicy::NONE},
+  BinaryUfuncDescriptor{"subtract",
+                        BinaryOpCode::SUBTRACT,
+                        std::nullopt,
+                        span_from(kAllBinarySignatures),
+                        DtypeResolverKind::COMMON_TYPE,
+                        PostResolutionPolicy::NONE},
+  BinaryUfuncDescriptor{"multiply",
+                        BinaryOpCode::MULTIPLY,
+                        UnaryRedCode::PROD,
+                        span_from(kAllBinarySignatures),
+                        DtypeResolverKind::COMMON_TYPE,
+                        PostResolutionPolicy::NONE},
+  BinaryUfuncDescriptor{"true_divide",
+                        BinaryOpCode::DIVIDE,
+                        std::nullopt,
+                        span_from(kFloatBinarySignatures),
+                        DtypeResolverKind::COMMON_TYPE,
+                        PostResolutionPolicy::NONE},
+  BinaryUfuncDescriptor{"greater",
+                        BinaryOpCode::GREATER,
+                        std::nullopt,
+                        span_from(kRelationFloatBinarySignatures),
+                        DtypeResolverKind::COMMON_TYPE,
+                        PostResolutionPolicy::COMPARISON},
   BinaryUfuncDescriptor{"ldexp",
                         BinaryOpCode::LDEXP,
                         std::nullopt,
