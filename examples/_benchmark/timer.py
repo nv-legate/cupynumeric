@@ -191,7 +191,7 @@ def get_timer(np: ModuleType, *, blocking: bool = False) -> Timer:
         case "cupy":
             return CuPyTimer(blocking=blocking)
         case "cupynumeric":
-            return CuPyNumericTimer(blocking=blocking)
+            return NumPyTimer()
         case _:
             raise RuntimeError(f"Unsupported array module {np.__name__}")
 

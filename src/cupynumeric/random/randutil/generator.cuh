@@ -134,8 +134,9 @@ struct inner_generator<gen_t, randutilimpl::execlocation::DEVICE> : basegenerato
     if (generators == nullptr) {  // destroyed was called
       return CURAND_STATUS_NOT_INITIALIZED;
     }
-    gpu_draw<gen_t, func_t, out_t><<<multiProcessorCount * blocksPerMultiProcessor, blockDimX>>>(
-      ngenerators, generators, func, N, out);
+    gpu_draw<gen_t, func_t, out_t>
+      <<<multiProcessorCount * blocksPerMultiProcessor, blockDimX, 0, stream>>>(
+        ngenerators, generators, func, N, out);
     return ::cudaPeekAtLastError() == cudaSuccess ? CURAND_STATUS_SUCCESS
                                                   : CURAND_STATUS_INTERNAL_ERROR;
   }

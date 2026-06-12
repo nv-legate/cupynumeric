@@ -46,11 +46,9 @@ NDArray CuPyNumericRuntime::create_array(const legate::Type& type)
   return NDArray(std::move(store));
 }
 
-NDArray CuPyNumericRuntime::create_array(std::vector<uint64_t> shape,
-                                         const legate::Type& type,
-                                         bool optimize_scalar)
+NDArray CuPyNumericRuntime::create_array(std::vector<uint64_t> shape, const legate::Type& type)
 {
-  auto store = legate_runtime_->create_store(legate::Shape{shape}, type, optimize_scalar);
+  auto store = legate_runtime_->create_store(legate::Shape{shape}, type);
   return NDArray(std::move(store));
 }
 

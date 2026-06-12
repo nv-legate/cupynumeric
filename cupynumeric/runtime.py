@@ -430,9 +430,7 @@ class Runtime(object):
     ) -> DeferredArray:
         from ._thunk.deferred import DeferredArray
 
-        store = legate_runtime.create_store(
-            dtype, shape=shape, optimize_scalar=True
-        )
+        store = legate_runtime.create_store(dtype, shape=shape)
 
         return DeferredArray(store)
 

@@ -124,12 +124,9 @@ struct SolveImpl {
 
 #ifdef DEBUG_CUPYNUMERIC
     // per matrix col-major
-    assert(a_array.is_future() ||
-           (a_strides[DIM - 2] == 1 && static_cast<int64_t>(a_strides[DIM - 1]) == m));
-    assert(b_array.is_future() || (b_strides[DIM - 2] == 1 &&
-                                   (nrhs == 1 || static_cast<int64_t>(b_strides[DIM - 1]) == m)));
-    assert(x_array.is_future() || (x_strides[DIM - 2] == 1 &&
-                                   (nrhs == 1 || static_cast<int64_t>(x_strides[DIM - 1]) == m)));
+    assert(a_strides[DIM - 2] == 1 && static_cast<int64_t>(a_strides[DIM - 1]) == m);
+    assert(b_strides[DIM - 2] == 1 && (nrhs == 1 || static_cast<int64_t>(b_strides[DIM - 1]) == m));
+    assert(x_strides[DIM - 2] == 1 && (nrhs == 1 || static_cast<int64_t>(x_strides[DIM - 1]) == m));
 #endif
 
 #ifdef DEBUG_CUPYNUMERIC

@@ -23,6 +23,8 @@
 
 #include "cupynumeric/random/bitgenerator_curand.inl"
 
+#include "legate.h"
+
 #include <string_view>
 #include <mutex>
 
@@ -44,16 +46,16 @@ void randutil_check_curand_device(curandStatus_t error, std::string_view file, i
 struct GPUGenerator : public CURANDGenerator {
   cudaStream_t stream_;
   GPUGenerator(BitGeneratorType gentype, uint64_t seed, uint64_t generatorId, uint32_t flags)
-    : CURANDGenerator(gentype, seed, generatorId)
+    : CURANDGenerator(gentype, seed, generatorId),
+      stream_{static_cast<CUstream_st*>(legate::Runtime::get_runtime()->get_cuda_stream())}
   {
-    CUPYNUMERIC_CHECK_CUDA(::cudaStreamCreate(&stream_));
     CHECK_CURAND(::randutilCreateGenerator(&gen_, type_, seed, generatorId, flags, stream_));
   }
 
   virtual ~GPUGenerator()
   {
-    CUPYNUMERIC_CHECK_CUDA(::cudaStreamSynchronize(stream_));
-    CHECK_CURAND(::randutilDestroyGenerator(gen_));
+    // CUPYNUMERIC_CHECK_CUDA(::cudaStreamSynchronize(stream_));
+    // CHECK_CURAND(::randutilDestroyGenerator(gen_));
   }
 };
 

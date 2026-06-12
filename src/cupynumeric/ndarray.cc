@@ -1437,28 +1437,15 @@ void NDArray::put(NDArray indices, NDArray values, std::string mode)
     indices = indices.clip_indices(Scalar(int64_t(0)), Scalar(int64_t(size() - 1)));
   }
 
-  if (indices.store_.has_scalar_storage() || indices.store_.transformed()) {
-    bool change_shape = indices.store_.has_scalar_storage();
-    indices           = indices._convert_future_to_regionfield(change_shape);
-  }
-  if (values.store_.has_scalar_storage() || values.store_.transformed()) {
-    bool change_shape = values.store_.has_scalar_storage();
-    values            = values._convert_future_to_regionfield(change_shape);
-  }
   bool need_copy = false;
   auto self_tmp  = *this;
-  if (self_tmp.store_.has_scalar_storage() || self_tmp.store_.transformed()) {
-    need_copy         = true;
-    bool change_shape = self_tmp.store_.has_scalar_storage();
-    self_tmp          = self_tmp._convert_future_to_regionfield(change_shape);
-  }
 
   auto runtime      = CuPyNumericRuntime::get_runtime();
   bool check_bounds = (mode == "raise");
   auto task         = runtime->create_task(CuPyNumericOpCode::CUPYNUMERIC_WRAP);
-  auto indirect = runtime->create_array(indices.shape(), legate::point_type(self_tmp.dim()), false);
-  auto p_indirect = task.add_output(indirect.store_);
-  auto p_indices  = task.add_input(indices.store_);
+  auto indirect     = runtime->create_array(indices.shape(), legate::point_type(self_tmp.dim()));
+  auto p_indirect   = task.add_output(indirect.store_);
+  auto p_indices    = task.add_input(indices.store_);
   task.add_scalar_arg(legate::Scalar(self_tmp.shape()));
   task.add_scalar_arg(legate::Scalar(true));  // has_input
   task.add_scalar_arg(legate::Scalar(check_bounds));
@@ -1467,12 +1454,8 @@ void NDArray::put(NDArray indices, NDArray values, std::string mode)
   runtime->submit(std::move(task));
 
   auto legate_runtime = legate::Runtime::get_runtime();
-  legate_runtime->issue_scatter(self_tmp.store_, indirect.store_, values.store_);
 
   if (need_copy) {
-    if (store_.has_scalar_storage()) {
-      self_tmp = runtime->create_array(std::move(self_tmp.store_.project(0, 0)));
-    }
     assign(self_tmp);
   }
 }
@@ -1482,11 +1465,7 @@ NDArray NDArray::copy()
   auto runtime        = CuPyNumericRuntime::get_runtime();
   auto legate_runtime = legate::Runtime::get_runtime();
   auto out            = runtime->create_array(shape(), type());
-  if (store_.has_scalar_storage() && out.store_.has_scalar_storage()) {
-    legate_runtime->issue_fill(out.store_, store_);
-  } else {
-    out.assign(*this);
-  }
+  out.assign(*this);
   return out;
 }
 
@@ -1576,15 +1555,6 @@ NDArray NDArray::repeat(NDArray repeats, std::optional<int32_t> axis)
     return src.copy();
   }
 
-  if (repeats.get_store().has_scalar_storage()) {
-    size_t len = src.shape()[axis_int];
-    if (len > 1) {
-      repeats = repeats._wrap(len);
-    } else {
-      repeats = repeats._convert_future_to_regionfield(true);
-    }
-  }
-
   // repeats is an array
   if (repeats.shape()[0] != src.shape()[axis_int]) {
     throw std::invalid_argument("incorrect shape of repeats array");
@@ -1616,19 +1586,6 @@ NDArray NDArray::repeat(NDArray repeats, std::optional<int32_t> axis)
   return runtime->create_array(std::move(out_store));
 }
 
-NDArray NDArray::_convert_future_to_regionfield(bool change_shape)
-{
-  auto runtime = CuPyNumericRuntime::get_runtime();
-  if (change_shape && dim() == 0) {
-    auto out = runtime->create_array({1}, type(), false);
-    out.assign(*this);
-    return out;
-  }
-  auto out = runtime->create_array(shape(), type(), false);
-  out.assign(*this);
-  return out;
-}
-
 NDArray NDArray::_wrap(size_t new_len)
 {
   auto runtime = CuPyNumericRuntime::get_runtime();
@@ -1651,13 +1608,9 @@ NDArray NDArray::_wrap(size_t new_len)
   }
 
   auto src = *this;
-  if (src.store_.has_scalar_storage() || src.store_.transformed()) {
-    bool change_shape = src.store_.has_scalar_storage();
-    src               = src._convert_future_to_regionfield(change_shape);
-  }
 
   auto task     = runtime->create_task(CuPyNumericOpCode::CUPYNUMERIC_WRAP);
-  auto indirect = runtime->create_array({new_len}, legate::point_type(src.dim()), false);
+  auto indirect = runtime->create_array({new_len}, legate::point_type(src.dim()));
   task.add_output(indirect.store_);
   task.add_scalar_arg(legate::Scalar(src.shape()));
   task.add_scalar_arg(legate::Scalar(false));  // has_input
@@ -1665,8 +1618,7 @@ NDArray NDArray::_wrap(size_t new_len)
   runtime->submit(std::move(task));
 
   auto legate_runtime = legate::Runtime::get_runtime();
-  auto out            = runtime->create_array({new_len}, src.type(), false);
-  legate_runtime->issue_gather(out.store_, src.store_, indirect.store_);
+  auto out            = runtime->create_array({new_len}, src.type());
 
   return out;
 }
@@ -2199,7 +2151,7 @@ legate::LogicalStore NDArray::broadcast(const std::vector<uint64_t>& shape,
 #ifdef DEBUG_CUPYNUMERIC
       assert(orig_shape[dim] == 1);
 #endif
-      result = result.project(dim, 0).promote(dim, shape[dim]);
+      result = result.broadcast(dim, shape[dim]);
     }
   }
 

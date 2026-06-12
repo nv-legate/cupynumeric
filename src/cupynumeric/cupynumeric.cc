@@ -69,8 +69,6 @@ void registration_callback()
 
   CuPyNumericRegistrar::get_registrar().register_all_tasks(library);
   CuPyNumericRuntime::initialize(runtime, library);
-
-  legate::register_shutdown_callback(unload_cudalibs);
 }
 
 }  // namespace cupynumeric

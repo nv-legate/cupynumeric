@@ -39,20 +39,9 @@ void HistogramDDTask::cpu_variant(TaskContext context)
 }
 
 /* static */ std::vector<mapping::StoreMapping> HistogramDDTask::store_mappings(
-  const mapping::Task& task, const std::vector<mapping::StoreTarget>& options)
+  const mapping::Task&, const std::vector<mapping::StoreTarget>&)
 {
-  std::vector<mapping::StoreMapping> mappings;
-  auto coords      = task.input(0);
-  auto has_weights = task.scalar(0).value<bool>();
-
-  mappings.push_back(mapping::StoreMapping::default_mapping(
-    coords, options.front(), true /*exact*/, mapping::DimOrdering::fortran_order()));
-  if (has_weights) {
-    auto weights = task.input(1);
-    mappings.push_back(mapping::StoreMapping::default_mapping(
-      weights, options.front(), true /*exact*/, mapping::DimOrdering::fortran_order()));
-  }
-  return std::move(mappings);
+  return {};
 }
 
 namespace  // unnamed
