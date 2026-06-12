@@ -16,7 +16,9 @@
 
 #include <gtest/gtest.h>
 
-#include <string>
+#include <cstddef>
+#include <cstdint>
+#include <initializer_list>
 #include <string_view>
 #include <vector>
 
@@ -33,40 +35,72 @@ namespace {
 namespace ufunc = cupynumeric::ufunc;
 using Code      = legate::Type::Code;
 
-std::string signature_text_string(const ufunc::UfuncSignature& signature)
+void expect_type_code(char dtype, Code actual)
 {
-  const auto text = ufunc::signature_text(signature);
-  return std::string{text.data(), text.size()};
+  const auto expected = ufunc::type_code_from_dtype_char(dtype);
+  ASSERT_TRUE(expected.has_value());
+  EXPECT_EQ(actual, *expected);
 }
 
-std::vector<std::string> signature_texts(legate::Span<const ufunc::UfuncSignature> signatures)
+void expect_unary_signature(const ufunc::UfuncSignature& signature,
+                            char input_dtype,
+                            std::initializer_list<char> output_dtypes)
 {
-  std::vector<std::string> result;
-  result.reserve(signatures.size());
-  for (const auto& signature : signatures) {
-    result.emplace_back(signature_text_string(signature));
+  ASSERT_TRUE(signature.valid);
+  EXPECT_EQ(signature.nin, 1);
+  EXPECT_EQ(signature.nout, static_cast<std::int32_t>(output_dtypes.size()));
+  EXPECT_EQ(signature.input_dtypes[0], input_dtype);
+  expect_type_code(input_dtype, signature.input_type_codes[0]);
+
+  std::size_t idx = 0;
+  for (auto output_dtype : output_dtypes) {
+    EXPECT_EQ(signature.output_dtypes[idx], output_dtype);
+    expect_type_code(output_dtype, signature.output_type_codes[idx]);
+    ++idx;
   }
-  return result;
 }
 
-std::vector<std::string> single_dtype_signatures(std::string_view dtypes)
+void expect_binary_signature(const ufunc::UfuncSignature& signature,
+                             char lhs_dtype,
+                             char rhs_dtype,
+                             char output_dtype)
 {
-  std::vector<std::string> result;
-  result.reserve(dtypes.size());
-  for (auto dtype : dtypes) {
-    result.emplace_back(1, dtype);
-  }
-  return result;
+  ASSERT_TRUE(signature.valid);
+  EXPECT_EQ(signature.nin, 2);
+  EXPECT_EQ(signature.nout, 1);
+  EXPECT_EQ(signature.input_dtypes[0], lhs_dtype);
+  EXPECT_EQ(signature.input_dtypes[1], rhs_dtype);
+  EXPECT_EQ(signature.output_dtypes[0], output_dtype);
+  expect_type_code(lhs_dtype, signature.input_type_codes[0]);
+  expect_type_code(rhs_dtype, signature.input_type_codes[1]);
+  expect_type_code(output_dtype, signature.output_type_codes[0]);
 }
 
-std::vector<std::string> relation_signatures(std::string_view dtypes)
+void expect_unary_signatures(legate::Span<const ufunc::UfuncSignature> signatures,
+                             std::string_view dtypes)
 {
-  std::vector<std::string> result;
-  result.reserve(dtypes.size());
-  for (auto dtype : dtypes) {
-    result.emplace_back(std::string{dtype, dtype, '?'});
+  ASSERT_EQ(signatures.size(), dtypes.size());
+  for (std::size_t idx = 0; idx < dtypes.size(); ++idx) {
+    expect_unary_signature(signatures[idx], dtypes[idx], {dtypes[idx]});
   }
-  return result;
+}
+
+void expect_binary_signatures(legate::Span<const ufunc::UfuncSignature> signatures,
+                              std::string_view dtypes)
+{
+  ASSERT_EQ(signatures.size(), dtypes.size());
+  for (std::size_t idx = 0; idx < dtypes.size(); ++idx) {
+    expect_binary_signature(signatures[idx], dtypes[idx], dtypes[idx], dtypes[idx]);
+  }
+}
+
+void expect_relation_signatures(legate::Span<const ufunc::UfuncSignature> signatures,
+                                std::string_view dtypes)
+{
+  ASSERT_EQ(signatures.size(), dtypes.size());
+  for (std::size_t idx = 0; idx < dtypes.size(); ++idx) {
+    expect_binary_signature(signatures[idx], dtypes[idx], dtypes[idx], '?');
+  }
 }
 
 }  // namespace
@@ -103,59 +137,25 @@ TEST(UfuncSignatureParser, MapsDtypeCharsToTypeCodes)
 TEST(UfuncSignatureParser, ParsesUnarySignatures)
 {
   auto signature = ufunc::parse_unary_signature("d");
-  ASSERT_TRUE(signature.valid);
-  EXPECT_EQ(signature_text_string(signature), "d");
-  EXPECT_EQ(signature.nin, 1);
-  EXPECT_EQ(signature.nout, 1);
-  EXPECT_EQ(signature.input_dtypes[0], 'd');
-  EXPECT_EQ(signature.output_dtypes[0], 'd');
-  EXPECT_EQ(signature.input_type_codes[0], Code::FLOAT64);
-  EXPECT_EQ(signature.output_type_codes[0], Code::FLOAT64);
+  expect_unary_signature(signature, 'd', {'d'});
 
   signature = ufunc::parse_unary_signature("d?");
-  ASSERT_TRUE(signature.valid);
-  EXPECT_EQ(signature_text_string(signature), "d?");
-  EXPECT_EQ(signature.nin, 1);
-  EXPECT_EQ(signature.nout, 1);
-  EXPECT_EQ(signature.input_type_codes[0], Code::FLOAT64);
-  EXPECT_EQ(signature.output_type_codes[0], Code::BOOL);
+  expect_unary_signature(signature, 'd', {'?'});
 
   signature = ufunc::parse_unary_signature("ffi");
-  ASSERT_TRUE(signature.valid);
-  EXPECT_EQ(signature_text_string(signature), "ffi");
-  EXPECT_EQ(signature.nin, 1);
-  EXPECT_EQ(signature.nout, 2);
-  EXPECT_EQ(signature.input_type_codes[0], Code::FLOAT32);
-  EXPECT_EQ(signature.output_type_codes[0], Code::FLOAT32);
-  EXPECT_EQ(signature.output_type_codes[1], Code::INT32);
+  expect_unary_signature(signature, 'f', {'f', 'i'});
 }
 
 TEST(UfuncSignatureParser, ParsesBinarySignatures)
 {
   auto signature = ufunc::parse_binary_signature("i");
-  ASSERT_TRUE(signature.valid);
-  EXPECT_EQ(signature_text_string(signature), "i");
-  EXPECT_EQ(signature.nin, 2);
-  EXPECT_EQ(signature.nout, 1);
-  EXPECT_EQ(signature.input_type_codes[0], Code::INT32);
-  EXPECT_EQ(signature.input_type_codes[1], Code::INT32);
-  EXPECT_EQ(signature.output_type_codes[0], Code::INT32);
+  expect_binary_signature(signature, 'i', 'i', 'i');
 
   signature = ufunc::parse_binary_signature("eie");
-  ASSERT_TRUE(signature.valid);
-  EXPECT_EQ(signature_text_string(signature), "eie");
-  EXPECT_EQ(signature.nin, 2);
-  EXPECT_EQ(signature.nout, 1);
-  EXPECT_EQ(signature.input_type_codes[0], Code::FLOAT16);
-  EXPECT_EQ(signature.input_type_codes[1], Code::INT32);
-  EXPECT_EQ(signature.output_type_codes[0], Code::FLOAT16);
+  expect_binary_signature(signature, 'e', 'i', 'e');
 
   signature = ufunc::parse_binary_signature("dd?");
-  ASSERT_TRUE(signature.valid);
-  EXPECT_EQ(signature_text_string(signature), "dd?");
-  EXPECT_EQ(signature.input_type_codes[0], Code::FLOAT64);
-  EXPECT_EQ(signature.input_type_codes[1], Code::FLOAT64);
-  EXPECT_EQ(signature.output_type_codes[0], Code::BOOL);
+  expect_binary_signature(signature, 'd', 'd', '?');
 }
 
 TEST(UfuncSignatureParser, RejectsInvalidSignatures)
@@ -189,7 +189,7 @@ TEST(UfuncDescriptorRegistry, FindsDescriptorsByName)
   EXPECT_EQ(negative->nout(), 1);
   EXPECT_EQ(negative->op_code(), cupynumeric::UnaryOpCode::NEGATIVE);
   EXPECT_EQ(negative->post_resolution_policy(), ufunc::PostResolutionPolicy::NONE);
-  EXPECT_EQ(signature_texts(negative->signatures()), single_dtype_signatures("bBhHiIlLqQefdFD"));
+  expect_unary_signatures(negative->signatures(), "bBhHiIlLqQefdFD");
   EXPECT_EQ(negative->signatures()[0].input_type_codes[0], Code::INT8);
   EXPECT_EQ(negative->signatures()[0].output_type_codes[0], Code::INT8);
   EXPECT_EQ(negative->signatures()[12].input_type_codes[0], Code::FLOAT64);
@@ -204,7 +204,7 @@ TEST(UfuncDescriptorRegistry, FindsDescriptorsByName)
   ASSERT_TRUE(add->reduction_op_code().has_value());
   EXPECT_EQ(*add->reduction_op_code(), cupynumeric::UnaryRedCode::SUM);
   EXPECT_EQ(add->dtype_resolver_kind(), ufunc::DtypeResolverKind::COMMON_TYPE);
-  EXPECT_EQ(signature_texts(add->signatures()), single_dtype_signatures("?bBhHiIlLqQefdFD"));
+  expect_binary_signatures(add->signatures(), "?bBhHiIlLqQefdFD");
   EXPECT_EQ(add->signatures()[0].input_type_codes[0], Code::BOOL);
   EXPECT_EQ(add->signatures()[0].input_type_codes[1], Code::BOOL);
   EXPECT_EQ(add->signatures()[0].output_type_codes[0], Code::BOOL);
@@ -215,7 +215,10 @@ TEST(UfuncDescriptorRegistry, FindsDescriptorsByName)
   EXPECT_EQ(frexp->nin(), 1);
   EXPECT_EQ(frexp->nout(), 2);
   EXPECT_EQ(frexp->op_code(), cupynumeric::UnaryOpCode::FREXP);
-  EXPECT_EQ(signature_texts(frexp->signatures()), (std::vector<std::string>{"eei", "ffi", "ddi"}));
+  ASSERT_EQ(frexp->signatures().size(), 3);
+  expect_unary_signature(frexp->signatures()[0], 'e', {'e', 'i'});
+  expect_unary_signature(frexp->signatures()[1], 'f', {'f', 'i'});
+  expect_unary_signature(frexp->signatures()[2], 'd', {'d', 'i'});
   EXPECT_EQ(frexp->signatures()[1].input_type_codes[0], Code::FLOAT32);
   EXPECT_EQ(frexp->signatures()[1].output_type_codes[0], Code::FLOAT32);
   EXPECT_EQ(frexp->signatures()[1].output_type_codes[1], Code::INT32);
@@ -229,7 +232,7 @@ TEST(UfuncDescriptorRegistry, StoresSpecializedSignatureMetadata)
 {
   const auto* invert = ufunc::find_unary_ufunc_descriptor("invert");
   ASSERT_NE(invert, nullptr);
-  EXPECT_EQ(signature_texts(invert->signatures()), single_dtype_signatures("?bBhHiIlLqQ"));
+  expect_unary_signatures(invert->signatures(), "?bBhHiIlLqQ");
   ASSERT_EQ(invert->dtype_op_code_overrides().size(), 1);
   EXPECT_EQ(invert->dtype_op_code_overrides()[0].dtype(), '?');
   EXPECT_EQ(invert->dtype_op_code_overrides()[0].op_code(), cupynumeric::UnaryOpCode::LOGICAL_NOT);
@@ -238,14 +241,20 @@ TEST(UfuncDescriptorRegistry, StoresSpecializedSignatureMetadata)
   ASSERT_NE(ldexp, nullptr);
   EXPECT_FALSE(ldexp->reduction_op_code().has_value());
   EXPECT_EQ(ldexp->dtype_resolver_kind(), ufunc::DtypeResolverKind::MATCH_SIGNATURE);
-  EXPECT_EQ(signature_texts(ldexp->signatures()), (std::vector<std::string>{"eie", "fif", "did"}));
+  ASSERT_EQ(ldexp->signatures().size(), 3);
+  expect_binary_signature(ldexp->signatures()[0], 'e', 'i', 'e');
+  expect_binary_signature(ldexp->signatures()[1], 'f', 'i', 'f');
+  expect_binary_signature(ldexp->signatures()[2], 'd', 'i', 'd');
   EXPECT_EQ(ldexp->signatures()[0].input_type_codes[0], Code::FLOAT16);
   EXPECT_EQ(ldexp->signatures()[0].input_type_codes[1], Code::INT32);
   EXPECT_EQ(ldexp->signatures()[0].output_type_codes[0], Code::FLOAT16);
 
   const auto* modf = ufunc::find_multiout_unary_ufunc_descriptor("modf");
   ASSERT_NE(modf, nullptr);
-  EXPECT_EQ(signature_texts(modf->signatures()), (std::vector<std::string>{"eee", "fff", "ddd"}));
+  ASSERT_EQ(modf->signatures().size(), 3);
+  expect_unary_signature(modf->signatures()[0], 'e', {'e', 'e'});
+  expect_unary_signature(modf->signatures()[1], 'f', {'f', 'f'});
+  expect_unary_signature(modf->signatures()[2], 'd', {'d', 'd'});
 }
 
 TEST(UfuncDescriptorRegistry, BuildsComparisonSignaturesFromAllTypes)
@@ -256,7 +265,7 @@ TEST(UfuncDescriptorRegistry, BuildsComparisonSignaturesFromAllTypes)
   EXPECT_FALSE(less->reduction_op_code().has_value());
   EXPECT_EQ(less->dtype_resolver_kind(), ufunc::DtypeResolverKind::COMMON_TYPE);
   EXPECT_EQ(less->post_resolution_policy(), ufunc::PostResolutionPolicy::COMPARISON);
-  EXPECT_EQ(signature_texts(less->signatures()), relation_signatures("?bBhHiIlLqQefdFD"));
+  expect_relation_signatures(less->signatures(), "?bBhHiIlLqQefdFD");
   EXPECT_EQ(less->signatures()[13].input_type_codes[0], Code::FLOAT64);
   EXPECT_EQ(less->signatures()[13].input_type_codes[1], Code::FLOAT64);
   EXPECT_EQ(less->signatures()[13].output_type_codes[0], Code::BOOL);
