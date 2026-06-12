@@ -169,7 +169,7 @@ template <typename Descriptor>
   std::string_view name, legate::Span<const Descriptor> descriptors) noexcept
 {
   for (const auto& descriptor : descriptors) {
-    if (descriptor.name == name) {
+    if (descriptor.name() == name) {
       return &descriptor;
     }
   }

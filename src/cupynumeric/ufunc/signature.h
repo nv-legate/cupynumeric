@@ -31,9 +31,12 @@ inline constexpr std::int32_t MAX_DESCRIPTOR_SIGNATURE_TEXT_CHARS =
   MAX_DESCRIPTOR_SIGNATURE_INPUTS + MAX_DESCRIPTOR_SIGNATURE_OUTPUTS;
 
 struct UfuncSignature {
+  // Kept aggregate-like so the constexpr parsers below can build descriptors
+  // with simple mutation while still validating signatures at compile time.
   std::int32_t nin{0};
   std::int32_t nout{0};
   std::int32_t text_size{0};
+  std::array<char, MAX_DESCRIPTOR_SIGNATURE_TEXT_CHARS> text_chars{};
   std::array<char, MAX_DESCRIPTOR_SIGNATURE_INPUTS> input_dtypes{};
   std::array<char, MAX_DESCRIPTOR_SIGNATURE_OUTPUTS> output_dtypes{};
   std::array<legate::Type::Code, MAX_DESCRIPTOR_SIGNATURE_INPUTS> input_type_codes{
@@ -41,11 +44,14 @@ struct UfuncSignature {
   std::array<legate::Type::Code, MAX_DESCRIPTOR_SIGNATURE_OUTPUTS> output_type_codes{
     legate::Type::Code::NIL, legate::Type::Code::NIL};
   bool valid{false};
-};
 
-struct UfuncSignatureText {
-  std::array<char, MAX_DESCRIPTOR_SIGNATURE_TEXT_CHARS> chars{};
-  std::int32_t size{0};
+  [[nodiscard]] constexpr std::string_view text() const noexcept
+  {
+    if (!valid) {
+      return std::string_view{};
+    }
+    return std::string_view{text_chars.data(), static_cast<std::size_t>(text_size)};
+  }
 };
 
 [[nodiscard]] constexpr std::optional<legate::Type::Code> type_code_from_dtype_char(
@@ -75,29 +81,36 @@ struct UfuncSignatureText {
 namespace detail {
 
 [[nodiscard]] constexpr bool set_input_dtype(UfuncSignature& signature,
-                                             std::int32_t index,
+                                             std::size_t index,
                                              char dtype) noexcept
 {
   const auto type_code = type_code_from_dtype_char(dtype);
   if (!type_code.has_value()) {
     return false;
   }
-  signature.input_dtypes[static_cast<std::size_t>(index)]     = dtype;
-  signature.input_type_codes[static_cast<std::size_t>(index)] = *type_code;
+  signature.input_dtypes[index]     = dtype;
+  signature.input_type_codes[index] = *type_code;
   return true;
 }
 
 [[nodiscard]] constexpr bool set_output_dtype(UfuncSignature& signature,
-                                              std::int32_t index,
+                                              std::size_t index,
                                               char dtype) noexcept
 {
   const auto type_code = type_code_from_dtype_char(dtype);
   if (!type_code.has_value()) {
     return false;
   }
-  signature.output_dtypes[static_cast<std::size_t>(index)]     = dtype;
-  signature.output_type_codes[static_cast<std::size_t>(index)] = *type_code;
+  signature.output_dtypes[index]     = dtype;
+  signature.output_type_codes[index] = *type_code;
   return true;
+}
+
+constexpr void set_signature_text(UfuncSignature& signature, std::string_view text) noexcept
+{
+  for (std::size_t idx = 0; idx < text.size(); ++idx) {
+    signature.text_chars[idx] = text[idx];
+  }
 }
 
 }  // namespace detail
@@ -122,13 +135,14 @@ namespace detail {
     }
   } else {
     result.nout = static_cast<std::int32_t>(text.size() - 1);
-    for (std::int32_t idx = 0; idx < result.nout; ++idx) {
-      if (!detail::set_output_dtype(result, idx, text[static_cast<std::size_t>(idx + 1)])) {
+    for (std::size_t idx = 0; idx < text.size() - 1; ++idx) {
+      if (!detail::set_output_dtype(result, idx, text[idx + 1])) {
         return result;
       }
     }
   }
 
+  detail::set_signature_text(result, text);
   result.valid = true;
   return result;
 }
@@ -155,6 +169,7 @@ namespace detail {
     return result;
   }
 
+  detail::set_signature_text(result, text);
   result.valid = true;
   return result;
 }
@@ -193,30 +208,9 @@ template <std::size_t SIZE>
   return true;
 }
 
-[[nodiscard]] constexpr UfuncSignatureText signature_text(const UfuncSignature& signature) noexcept
+[[nodiscard]] constexpr std::string_view signature_text(const UfuncSignature& signature) noexcept
 {
-  UfuncSignatureText result{};
-  if (!signature.valid) {
-    return result;
-  }
-
-  if (signature.text_size == 1) {
-    result.chars[0] = signature.input_dtypes[0];
-    result.size     = 1;
-    return result;
-  }
-
-  for (std::int32_t idx = 0; idx < signature.nin; ++idx) {
-    result.chars[static_cast<std::size_t>(result.size)] =
-      signature.input_dtypes[static_cast<std::size_t>(idx)];
-    ++result.size;
-  }
-  for (std::int32_t idx = 0; idx < signature.nout; ++idx) {
-    result.chars[static_cast<std::size_t>(result.size)] =
-      signature.output_dtypes[static_cast<std::size_t>(idx)];
-    ++result.size;
-  }
-  return result;
+  return signature.text();
 }
 
 }  // namespace cupynumeric::ufunc

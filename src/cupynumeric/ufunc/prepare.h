@@ -26,12 +26,28 @@
 namespace cupynumeric::ufunc {
 
 struct UnaryDtypePlan {
+  UnaryDtypePlan(legate::Type input_type, legate::Type result_type, UnaryOpCode op_code)
+    : input_type{std::move(input_type)}, result_type{std::move(result_type)}, op_code{op_code}
+  {
+  }
+
   legate::Type input_type;
   legate::Type result_type;
   UnaryOpCode op_code;
 };
 
 struct BinaryDtypePlan {
+  BinaryDtypePlan(legate::Type lhs_type,
+                  legate::Type rhs_type,
+                  legate::Type result_type,
+                  BinaryOpCode op_code)
+    : lhs_type{std::move(lhs_type)},
+      rhs_type{std::move(rhs_type)},
+      result_type{std::move(result_type)},
+      op_code{op_code}
+  {
+  }
+
   legate::Type lhs_type;
   legate::Type rhs_type;
   legate::Type result_type;
@@ -39,49 +55,34 @@ struct BinaryDtypePlan {
 };
 
 struct MultioutUnaryDtypePlan {
+  MultioutUnaryDtypePlan(legate::Type input_type,
+                         std::vector<legate::Type> result_types,
+                         UnaryOpCode op_code)
+    : input_type{std::move(input_type)}, result_types{std::move(result_types)}, op_code{op_code}
+  {
+  }
+
   legate::Type input_type;
   std::vector<legate::Type> result_types;
   UnaryOpCode op_code;
 };
 
 struct ReductionDtypePlan {
+  ReductionDtypePlan(legate::Type numpy_accumulator_type,
+                     legate::Type task_accumulator_type,
+                     legate::Type output_type,
+                     UnaryRedCode reduction_op_code)
+    : numpy_accumulator_type{std::move(numpy_accumulator_type)},
+      task_accumulator_type{std::move(task_accumulator_type)},
+      output_type{std::move(output_type)},
+      reduction_op_code{reduction_op_code}
+  {
+  }
+
   legate::Type numpy_accumulator_type;
   legate::Type task_accumulator_type;
   legate::Type output_type;
   UnaryRedCode reduction_op_code;
 };
-
-[[nodiscard]] inline UnaryDtypePlan make_unary_dtype_plan(legate::Type input_type,
-                                                          legate::Type result_type,
-                                                          UnaryOpCode op_code)
-{
-  return UnaryDtypePlan{std::move(input_type), std::move(result_type), op_code};
-}
-
-[[nodiscard]] inline BinaryDtypePlan make_binary_dtype_plan(legate::Type lhs_type,
-                                                            legate::Type rhs_type,
-                                                            legate::Type result_type,
-                                                            BinaryOpCode op_code)
-{
-  return BinaryDtypePlan{std::move(lhs_type), std::move(rhs_type), std::move(result_type), op_code};
-}
-
-[[nodiscard]] inline MultioutUnaryDtypePlan make_multiout_unary_dtype_plan(
-  legate::Type input_type, std::vector<legate::Type> result_types, UnaryOpCode op_code)
-{
-  return MultioutUnaryDtypePlan{std::move(input_type), std::move(result_types), op_code};
-}
-
-[[nodiscard]] inline ReductionDtypePlan make_reduction_dtype_plan(
-  legate::Type numpy_accumulator_type,
-  legate::Type task_accumulator_type,
-  legate::Type output_type,
-  UnaryRedCode reduction_op_code)
-{
-  return ReductionDtypePlan{std::move(numpy_accumulator_type),
-                            std::move(task_accumulator_type),
-                            std::move(output_type),
-                            reduction_op_code};
-}
 
 }  // namespace cupynumeric::ufunc
