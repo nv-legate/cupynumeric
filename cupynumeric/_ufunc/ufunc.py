@@ -29,6 +29,7 @@ from .._array.util import (
     convert_to_cupynumeric_ndarray,
 )
 from ..config import BinaryOpCode, UnaryOpCode, UnaryRedCode
+from ..settings import settings
 from ..types import NdShape
 
 from .._utils.profiling import profiling_wrapper
@@ -226,9 +227,29 @@ class _NativeUfuncModule(Protocol):
     def _has_native_ufunc(self, name: str) -> bool: ...
 
 
-_NATIVE_UFUNC_MODULE = cast(
-    _NativeUfuncModule, import_module("cupynumeric._lib.ufunc")
-)
+def _load_native_ufunc_module() -> _NativeUfuncModule | None:
+    try:
+        return cast(
+            _NativeUfuncModule, import_module("cupynumeric._lib.ufunc")
+        )
+    except ModuleNotFoundError as ex:
+        if ex.name != "cupynumeric._lib.ufunc":
+            raise
+        if settings.ufunc_native():
+            raise
+        return None
+
+
+_NATIVE_UFUNC_MODULE = _load_native_ufunc_module()
+
+
+def _find_native_ufunc_name(name: str) -> str | None:
+    return (
+        name
+        if _NATIVE_UFUNC_MODULE is not None
+        and _NATIVE_UFUNC_MODULE._has_native_ufunc(name)
+        else None
+    )
 
 
 def _default_post_resolution_check(
@@ -1080,9 +1101,7 @@ def create_unary_ufunc(
         op_code,
         types_dict,
         overrides,
-        native_ufunc_name=(
-            name if _NATIVE_UFUNC_MODULE._has_native_ufunc(name) else None
-        ),
+        native_ufunc_name=_find_native_ufunc_name(name),
     )
 
 
@@ -1096,9 +1115,7 @@ def create_multiout_unary_ufunc(
         doc,
         op_code,
         types_dict,
-        native_ufunc_name=(
-            name if _NATIVE_UFUNC_MODULE._has_native_ufunc(name) else None
-        ),
+        native_ufunc_name=_find_native_ufunc_name(name),
     )
 
 
@@ -1131,8 +1148,6 @@ def create_binary_ufunc(
         red_code=red_code,
         use_common_type=use_common_type,
         post_resolution_check=post_resolution_check,
-        native_ufunc_name=(
-            name if _NATIVE_UFUNC_MODULE._has_native_ufunc(name) else None
-        ),
+        native_ufunc_name=_find_native_ufunc_name(name),
     )
     return result
