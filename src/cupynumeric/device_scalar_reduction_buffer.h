@@ -28,13 +28,17 @@ class DeviceScalarReductionBuffer {
 
  public:
   DeviceScalarReductionBuffer(cudaStream_t stream, std::size_t alignment = 16)
-    : buffer_(legate::create_buffer<VAL>(1, legate::Memory::Kind::GPU_FB_MEM, alignment))
   {
+    CUPYNUMERIC_CHECK_CUDA(
+      cudaMallocAsync(&ptr_, (sizeof(VAL) + alignment - 1) / alignment * alignment, stream));
+
     VAL identity{REDOP::identity};
-    ptr_ = buffer_.ptr(0);
+
     CUPYNUMERIC_CHECK_CUDA(
       cudaMemcpyAsync(ptr_, &identity, sizeof(VAL), cudaMemcpyHostToDevice, stream));
   }
+
+  void destroy(cudaStream_t stream) { CUPYNUMERIC_CHECK_CUDA(cudaFreeAsync(ptr_, stream)); }
 
   template <bool EXCLUSIVE>
   __device__ void reduce(const VAL& value) const
@@ -54,7 +58,6 @@ class DeviceScalarReductionBuffer {
   __device__ VAL read() const { return *ptr_; }
 
  private:
-  legate::Buffer<VAL> buffer_;
   VAL* ptr_;
 };
 

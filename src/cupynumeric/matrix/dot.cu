@@ -75,6 +75,7 @@ struct DotImplBody<VariantKind::GPU, CODE> {
     }
 
     copy_kernel<<<1, 1, 0, stream>>>(result, out);
+    result.destroy(stream);
     CUPYNUMERIC_CHECK_CUDA_STREAM(stream);
   }
 };
