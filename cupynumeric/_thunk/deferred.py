@@ -1653,6 +1653,15 @@ class DeferredArray:
         store = legate_runtime.create_store(
             self.base.type, shape=shape, optimize_scalar=False
         )
+
+        # Handles the case where the source is a scalar and the
+        # destination is a regionfield. This is a workaround for
+        # an issue where the data is not propagated to other ranks for a
+        # subsequent multi-rank consumer.
+        if self.base.has_scalar_storage and self.base.size == 1:
+            legate_runtime.issue_fill(store, self.base)
+            return DeferredArray(base=store)
+
         thunk_copy = DeferredArray(base=store)
         thunk_copy.copy(self, deep=True)
         return thunk_copy
@@ -1836,7 +1845,8 @@ class DeferredArray:
                 index_array = index_array._convert_future_to_regionfield()
             if lhs.base.has_scalar_storage:
                 lhs = lhs._convert_future_to_regionfield()
-            if lhs.base.transformed:
+            nccl_scatter = settings.use_nccl_scatter() and runtime.num_gpus > 1
+            if lhs.base.transformed and not nccl_scatter:
                 lhs = lhs._copy_store(lhs.base)
             if lhs.base.has_scalar_storage:
                 lhs = lhs._convert_future_to_regionfield()
@@ -5372,3 +5382,23 @@ class DeferredArray:
         legate_runtime.prefetch_bloated_instances(
             self.base, low_offsets, high_offsets, False
         )
+
+    def ndimage_fourier_gaussian(
+        self, src: DeferredArray, sigmas: Sequence[float], n: int, axis: int
+    ) -> None:
+        src = src._copy_if_partially_overlapping(self)
+
+        task = legate_runtime.create_auto_task(
+            self.library, CuPyNumericOpCode.NDIMAGE_FOURIER_GAUSSIAN
+        )
+
+        p_out = task.add_output(self.base)
+        p_in = task.add_input(src.base)
+
+        task.add_scalar_arg(n, ty.int64)
+        task.add_scalar_arg(axis, ty.int32)
+        task.add_scalar_arg(tuple(src.shape), (ty.int64,))
+        task.add_scalar_arg(tuple(sigmas), (ty.float64,))
+
+        task.add_constraint(align(p_out, p_in))
+        task.execute()
