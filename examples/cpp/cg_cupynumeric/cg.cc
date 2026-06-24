@@ -36,6 +36,7 @@ class CuPyNumericTimer {
  public:
   void start()
   {
+    legate::Runtime::get_runtime()->issue_execution_fence();
     if (use_chrono_) {
       chrono_start_ = std::chrono::steady_clock::now();
     } else {
@@ -45,6 +46,7 @@ class CuPyNumericTimer {
 
   [[nodiscard]] double stop()
   {
+    legate::Runtime::get_runtime()->issue_execution_fence();
     if (use_chrono_) {
       const auto end_time = std::chrono::steady_clock::now();
       return std::chrono::duration<double, std::milli>(end_time - chrono_start_).count();
@@ -54,17 +56,7 @@ class CuPyNumericTimer {
   }
 
  private:
-  // In eager mode (--inline-task-launch), tasks run synchronously without Legion, so the
-  // future-based legate timer cannot be used (it aborts trying to set a future on inline
-  // storage). Fall back to a wall-clock timer, which is accurate because execution is synchronous.
-  [[nodiscard]] static bool inline_task_launch_enabled()
-  {
-    const char* config = std::getenv("LEGATE_CONFIG");
-    return config != nullptr &&
-           std::string_view{config}.find("--inline-task-launch") != std::string_view::npos;
-  }
-
-  bool use_chrono_{inline_task_launch_enabled()};
+  bool use_chrono_{true};
   std::optional<legate::timing::Time> start_time_{};
   std::chrono::steady_clock::time_point chrono_start_{};
 };
@@ -151,7 +143,8 @@ struct Config {
     A                = A + cupynumeric::diag(off_N_minus, -static_cast<std::int32_t>(N - 1));
   }
 
-  auto b = cupynumeric::random({n}).as_type(ft);
+  // auto b = cupynumeric::random({n}).as_type(ft);
+  auto b = cupynumeric::full({n}, sc(0.2, ft));
   return {A, b};
 }
 

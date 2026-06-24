@@ -2359,23 +2359,20 @@ class DeferredArray:
     def _fill(self, value: LogicalStore | Scalar) -> None:
         assert self.base is not None
 
-        if not self.base.transformed:
-            # Emit a Legate fill
-            legate_runtime.issue_fill(self.base, value)
-        else:
-            if isinstance(value, Scalar):
-                value = legate_runtime.create_store_from_scalar(value)
-            # Arg reductions would never fill transformed stores
-            assert self.dtype.kind != "V"
-            # Perform the fill using a task
-            # If this is a fill for an arg value, make sure to pass
-            # the value dtype so that we get it packed correctly
-            task = legate_runtime.create_auto_task(
-                self.library, CuPyNumericOpCode.FILL
-            )
-            task.add_output(self.base)
-            task.add_input(value)
-            task.execute()
+        # FIXME(wonchanl): Should use fill operations
+        if isinstance(value, Scalar):
+            value = legate_runtime.create_store_from_scalar(value)
+        # Arg reductions would never fill transformed stores
+        assert self.dtype.kind != "V"
+        # Perform the fill using a task
+        # If this is a fill for an arg value, make sure to pass
+        # the value dtype so that we get it packed correctly
+        task = legate_runtime.create_auto_task(
+            self.library, CuPyNumericOpCode.FILL
+        )
+        task.add_output(self.base)
+        task.add_input(value)
+        task.execute()
 
     def fill(self, value: Any) -> None:
         assert isinstance(value, np.ndarray)
@@ -3284,11 +3281,6 @@ class DeferredArray:
 
     def arange(self, start: float, stop: float, step: float) -> None:
         assert self.ndim == 1  # Only 1-D arrays should be here
-        if self.scalar:
-            # Handle the special case of a single value here
-            assert self.shape[0] == 1
-            legate_runtime.issue_fill(self.base, Scalar(start, self.base.type))
-            return
 
         task = legate_runtime.create_auto_task(
             self.library, CuPyNumericOpCode.ARANGE

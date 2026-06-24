@@ -63,7 +63,8 @@ def generate_2D(np, N, corners):
         A += np.diag(off_N_minus, k=N - 1)
         A += np.diag(off_N_minus, k=-(N - 1))
     # Then we can generate a random b matrix
-    b = np.random.rand(N**2)
+    # b = np.random.rand(N**2)
+    b = np.full(N**2, 0.2, dtype=np.float64)
     return A, b
 
 

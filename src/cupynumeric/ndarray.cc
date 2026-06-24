@@ -294,10 +294,12 @@ void NDArray::fill(const Scalar& value)
 
   auto runtime = CuPyNumericRuntime::get_runtime();
 
+  /*
   if (!store_.transformed()) {
     legate::Runtime::get_runtime()->issue_fill(store_, value);
     return;
   }
+  */
 
   auto fill_value = runtime->create_scalar_store(value);
 
