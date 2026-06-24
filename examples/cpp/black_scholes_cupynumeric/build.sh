@@ -35,5 +35,5 @@ if [[ -z "${cupynumeric_root}" ]]; then
     exit 1
 fi
 echo "Using cuPyNumeric at ${cupynumeric_root}"
-cmake -S . -B build -D legate_ROOT="$legate_root" -D cupynumeric_ROOT="$cupynumeric_root" -D CMAKE_BUILD_TYPE=Debug
+cmake -S . -B build -D legate_ROOT="$legate_root" -D cupynumeric_ROOT="$cupynumeric_root" -D CMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build --parallel 8
