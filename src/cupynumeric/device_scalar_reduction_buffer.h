@@ -32,10 +32,8 @@ class DeviceScalarReductionBuffer {
     CUPYNUMERIC_CHECK_CUDA(
       cudaMallocAsync(&ptr_, (sizeof(VAL) + alignment - 1) / alignment * alignment, stream));
 
-    VAL identity{REDOP::identity};
-
     CUPYNUMERIC_CHECK_CUDA(
-      cudaMemcpyAsync(ptr_, &identity, sizeof(VAL), cudaMemcpyHostToDevice, stream));
+      cudaMemcpyAsync(ptr_, &REDOP::identity, sizeof(VAL), cudaMemcpyHostToDevice, stream));
   }
 
   void destroy(cudaStream_t stream) { CUPYNUMERIC_CHECK_CUDA(cudaFreeAsync(ptr_, stream)); }
