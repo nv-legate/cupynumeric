@@ -121,26 +121,26 @@ struct Config {
   const std::uint64_t n = N * N;
 
   auto A = cupynumeric::zeros({n, n}, ft);
-  A      = A + cupynumeric::eye(static_cast<std::int32_t>(n), std::nullopt, 0, ft) *
-            sc(corners ? 8.0 : 4.0, ft);
+  A += cupynumeric::eye(static_cast<std::int32_t>(n), std::nullopt, 0, ft) *
+       sc(corners ? 8.0 : 4.0, ft);
 
   // These are the same for both cases.
   auto off_one = cupynumeric::full({n - 1}, sc(-1.0, ft));
-  A            = A + cupynumeric::diag(off_one, 1);
-  A            = A + cupynumeric::diag(off_one, -1);
+  A += cupynumeric::diag(off_one, 1);
+  A += cupynumeric::diag(off_one, -1);
 
   auto off_N = cupynumeric::full({N * (N - 1)}, sc(-1.0, ft));
-  A          = A + cupynumeric::diag(off_N, static_cast<std::int32_t>(N));
-  A          = A + cupynumeric::diag(off_N, -static_cast<std::int32_t>(N));
+  A += cupynumeric::diag(off_N, static_cast<std::int32_t>(N));
+  A += cupynumeric::diag(off_N, -static_cast<std::int32_t>(N));
 
   // If we have corners then we have four more cases.
   if (corners) {
-    auto off_N_plus  = cupynumeric::full({N * (N - 1) - 1}, sc(-1.0, ft));
-    A                = A + cupynumeric::diag(off_N_plus, static_cast<std::int32_t>(N + 1));
-    A                = A + cupynumeric::diag(off_N_plus, -static_cast<std::int32_t>(N + 1));
+    auto off_N_plus = cupynumeric::full({N * (N - 1) - 1}, sc(-1.0, ft));
+    A += cupynumeric::diag(off_N_plus, static_cast<std::int32_t>(N + 1));
+    A += cupynumeric::diag(off_N_plus, -static_cast<std::int32_t>(N + 1));
     auto off_N_minus = cupynumeric::full({N * (N - 1) + 1}, sc(-1.0, ft));
-    A                = A + cupynumeric::diag(off_N_minus, static_cast<std::int32_t>(N - 1));
-    A                = A + cupynumeric::diag(off_N_minus, -static_cast<std::int32_t>(N - 1));
+    A += cupynumeric::diag(off_N_minus, static_cast<std::int32_t>(N - 1));
+    A += cupynumeric::diag(off_N_minus, -static_cast<std::int32_t>(N - 1));
   }
 
   // auto b = cupynumeric::random({n}).as_type(ft);
