@@ -14,7 +14,10 @@
 #
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Generic, TypeVar
+import os
+from collections.abc import Callable
+from importlib import import_module
+from typing import TYPE_CHECKING, Any, Generic, Protocol, TypeVar, cast
 
 import numpy as np
 
@@ -27,12 +30,13 @@ from .._array.util import (
     convert_to_cupynumeric_ndarray,
 )
 from ..config import BinaryOpCode, UnaryOpCode, UnaryRedCode
+from ..settings import settings
 from ..types import NdShape
 
 from .._utils.profiling import profiling_wrapper
 
 if TYPE_CHECKING:
-    from typing import Any, Callable, Sequence, TypeAlias
+    from typing import Sequence, TypeAlias
     import numpy.typing as npt
 
     from .._array.array import ndarray
@@ -218,6 +222,42 @@ def _check_where(where: Any) -> None:
 
 
 _MISSING = object()
+_STRICT_NATIVE_ENV = "CUPYNUMERIC_UFUNC_NATIVE_STRICT"
+
+
+class _NativeUfuncModule(Protocol):
+    def _has_native_ufunc(self, name: str) -> bool: ...
+    def _try_unary(
+        self, name: str, input: Any, out: Any | None = None
+    ) -> Any | None: ...
+    def _try_binary(
+        self, name: str, lhs: Any, rhs: Any, out: Any | None = None
+    ) -> Any | None: ...
+
+
+def _load_native_ufunc_module() -> _NativeUfuncModule | None:
+    try:
+        return cast(
+            _NativeUfuncModule, import_module("cupynumeric._lib.ufunc")
+        )
+    except ModuleNotFoundError as ex:
+        if ex.name != "cupynumeric._lib.ufunc":
+            raise
+        if settings.ufunc_native():
+            raise
+        return None
+
+
+_NATIVE_UFUNC_MODULE = _load_native_ufunc_module()
+
+
+def _find_native_ufunc_name(name: str) -> str | None:
+    return (
+        name
+        if _NATIVE_UFUNC_MODULE is not None
+        and _NATIVE_UFUNC_MODULE._has_native_ufunc(name)
+        else None
+    )
 
 
 def _default_post_resolution_check(
@@ -249,9 +289,17 @@ class ufunc(Generic[T]):
     _nout: int
     _op_code: T
 
-    def __init__(self, name: str, doc: str, op_code: T) -> None:
+    def __init__(
+        self,
+        name: str,
+        doc: str,
+        op_code: T,
+        *,
+        native_ufunc_name: str | None = None,
+    ) -> None:
         self._name = name
         self._op_code = op_code
+        self._native_ufunc_name = native_ufunc_name
         self.__doc__ = doc
 
     @property
@@ -276,6 +324,42 @@ class ufunc(Generic[T]):
     @property
     def ntypes(self) -> int:
         return len(self._types)
+
+    @staticmethod
+    def _native_options_supported(
+        where: bool,
+        casting: CastingKind,
+        order: str,
+        dtype: np.dtype[Any] | None,
+    ) -> bool:
+        return (
+            where is True
+            and casting == "same_kind"
+            and order == "K"
+            and dtype is None
+        )
+
+    def _native_dispatch_enabled(self) -> bool:
+        return (
+            settings.ufunc_native()
+            and self._native_ufunc_name is not None
+            and _NATIVE_UFUNC_MODULE is not None
+        )
+
+    def _raise_strict_native_fallback(self) -> None:
+        if os.environ.get(_STRICT_NATIVE_ENV) == "1":
+            raise RuntimeError(
+                f"native ufunc dispatch fell back for {self._name}"
+            )
+
+    def _wrap_native_result(
+        self, native_result: Any, out: ndarray | None
+    ) -> ndarray:
+        from .._array.array import ndarray
+
+        if out is not None:
+            return out
+        return ndarray._from_native_array_handle(native_result)
 
     def _maybe_cast_input(
         self, arr: ndarray, to_dtype: np.dtype[Any], casting: CastingKind
@@ -504,8 +588,12 @@ class unary_ufunc(ufunc[UnaryOpCode]):
         op_code: UnaryOpCode,
         types: dict[str, str],
         overrides: dict[str, UnaryOpCode],
+        *,
+        native_ufunc_name: str | None = None,
     ) -> None:
-        super().__init__(name, doc, op_code)
+        super().__init__(
+            name, doc, op_code, native_ufunc_name=native_ufunc_name
+        )
 
         self._types = types
         assert len(self._types)
@@ -552,6 +640,32 @@ class unary_ufunc(ufunc[UnaryOpCode]):
             to_dtype.char
         ]
 
+    def _try_native_unary(
+        self,
+        x: ndarray,
+        out: ndarray | None,
+        where: bool,
+        casting: CastingKind,
+        order: str,
+        dtype: np.dtype[Any] | None,
+    ) -> ndarray | object:
+        if not self._native_dispatch_enabled():
+            return _MISSING
+        if not self._native_options_supported(where, casting, order, dtype):
+            return _MISSING
+
+        assert _NATIVE_UFUNC_MODULE is not None
+        assert self._native_ufunc_name is not None
+        native_result = _NATIVE_UFUNC_MODULE._try_unary(
+            self._native_ufunc_name,
+            x._native_array_handle(),
+            None if out is None else out._native_array_handle(),
+        )
+        if native_result is None:
+            self._raise_strict_native_fallback()
+            return _MISSING
+        return self._wrap_native_result(native_result, out)
+
     def _call_impl(
         self,
         *args: Any,
@@ -561,13 +675,23 @@ class unary_ufunc(ufunc[UnaryOpCode]):
         order: str = "K",
         dtype: np.dtype[Any] | None = None,
     ) -> ndarray:
+        max_nargs = self.nin + self.nout
+        if len(args) < self.nin or len(args) > max_nargs:
+            raise TypeError(
+                f"{self._name}() takes from {self.nin} to {max_nargs} "
+                f"positional arguments but {len(args)} were given"
+            )
+
         x = convert_to_cupynumeric_ndarray(args[0])
-        if len(args) > self.nin:
-            if out is not None:
-                raise TypeError(
-                    "cannot specify 'out' as both a positional and keyword argument"
-                )
-            out = args[self.nin]
+        out = self._prepare_single_output(
+            args[1] if len(args) == 2 else _MISSING, out=out
+        )
+
+        native_result = self._try_native_unary(
+            x, out, where, casting, order, dtype
+        )
+        if native_result is not _MISSING:
+            return cast("ndarray", native_result)
 
         result = getattr(x._thunk, f"_{self._name}")(
             out=out, where=where, casting=casting, order=order, dtype=dtype
@@ -624,9 +748,17 @@ class multiout_unary_ufunc(ufunc[UnaryOpCode]):
     _nin = 1
 
     def __init__(
-        self, name: str, doc: str, op_code: UnaryOpCode, types: dict[Any, Any]
+        self,
+        name: str,
+        doc: str,
+        op_code: UnaryOpCode,
+        types: dict[Any, Any],
+        *,
+        native_ufunc_name: str | None = None,
     ) -> None:
-        super().__init__(name, doc, op_code)
+        super().__init__(
+            name, doc, op_code, native_ufunc_name=native_ufunc_name
+        )
 
         self._types = types
         assert len(self._types)
@@ -732,8 +864,11 @@ class binary_ufunc(ufunc[BinaryOpCode]):
         red_code: UnaryRedCode | None = None,
         use_common_type: bool = True,
         post_resolution_check: PostResolutionCheckFunc | None = None,
+        native_ufunc_name: str | None = None,
     ) -> None:
-        super().__init__(name, doc, op_code)
+        super().__init__(
+            name, doc, op_code, native_ufunc_name=native_ufunc_name
+        )
 
         self._types = types
         assert len(self._types)
@@ -891,6 +1026,46 @@ class binary_ufunc(ufunc[BinaryOpCode]):
 
         return arrs, self._result_dtypes[chosen]
 
+    def _try_native_binary(
+        self,
+        args: tuple[Any, ...],
+        out: ndarray | npt.NDArray[Any] | tuple[Any, ...] | None,
+        where: bool,
+        casting: CastingKind,
+        order: str,
+        dtype: np.dtype[Any] | None,
+    ) -> ndarray | object:
+        if not self._native_dispatch_enabled():
+            return _MISSING
+        if not self._native_options_supported(where, casting, order, dtype):
+            return _MISSING
+
+        max_nargs = self.nin + self.nout
+        if len(args) < self.nin or len(args) > max_nargs:
+            raise TypeError(
+                f"{self._name}() takes from {self.nin} to {max_nargs} "
+                f"positional arguments but {len(args)} were given"
+            )
+
+        x1 = convert_to_cupynumeric_ndarray(args[0])
+        x2 = convert_to_cupynumeric_ndarray(args[1])
+        output = self._prepare_single_output(
+            args[2] if len(args) == 3 else _MISSING, out=out
+        )
+
+        assert _NATIVE_UFUNC_MODULE is not None
+        assert self._native_ufunc_name is not None
+        native_result = _NATIVE_UFUNC_MODULE._try_binary(
+            self._native_ufunc_name,
+            x1._native_array_handle(),
+            x2._native_array_handle(),
+            None if output is None else output._native_array_handle(),
+        )
+        if native_result is None:
+            self._raise_strict_native_fallback()
+            return _MISSING
+        return self._wrap_native_result(native_result, output)
+
     def _call_full(
         self,
         *args: Any,
@@ -900,6 +1075,12 @@ class binary_ufunc(ufunc[BinaryOpCode]):
         order: str = "K",
         dtype: np.dtype[Any] | None = None,
     ) -> ndarray:
+        native_result = self._try_native_binary(
+            args, out, where, casting, order, dtype
+        )
+        if native_result is not _MISSING:
+            return cast("ndarray", native_result)
+
         _check_where(where)
 
         arrs, out, out_shape = self._prepare_binary_operands(args, out)
@@ -1040,7 +1221,14 @@ def create_unary_ufunc(
 ) -> unary_ufunc:
     doc = _UNARY_DOCSTRING_TEMPLATE.format(summary, name)
     types_dict = dict(_parse_unary_ufunc_type(ty) for ty in types)
-    return unary_ufunc(name, doc, op_code, types_dict, overrides)
+    return unary_ufunc(
+        name,
+        doc,
+        op_code,
+        types_dict,
+        overrides,
+        native_ufunc_name=_find_native_ufunc_name(name),
+    )
 
 
 def create_multiout_unary_ufunc(
@@ -1048,7 +1236,13 @@ def create_multiout_unary_ufunc(
 ) -> multiout_unary_ufunc:
     doc = _MULTIOUT_UNARY_DOCSTRING_TEMPLATE.format(summary, name)
     types_dict = dict(_parse_unary_ufunc_type(ty) for ty in types)
-    return multiout_unary_ufunc(name, doc, op_code, types_dict)
+    return multiout_unary_ufunc(
+        name,
+        doc,
+        op_code,
+        types_dict,
+        native_ufunc_name=_find_native_ufunc_name(name),
+    )
 
 
 def _parse_binary_ufunc_type(ty: str) -> tuple[tuple[str, str], str]:
@@ -1072,7 +1266,7 @@ def create_binary_ufunc(
 ) -> binary_ufunc:
     doc = _BINARY_DOCSTRING_TEMPLATE.format(summary, name)
     types_dict = dict(_parse_binary_ufunc_type(ty) for ty in types)
-    return binary_ufunc(
+    result = binary_ufunc(
         name,
         doc,
         op_code,
@@ -1080,4 +1274,6 @@ def create_binary_ufunc(
         red_code=red_code,
         use_common_type=use_common_type,
         post_resolution_check=post_resolution_check,
+        native_ufunc_name=_find_native_ufunc_name(name),
     )
+    return result
