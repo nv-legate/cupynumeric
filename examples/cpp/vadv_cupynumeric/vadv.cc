@@ -42,18 +42,19 @@ constexpr double BET_P = 0.5;
 // tasks as well.
 constexpr std::uint64_t DIM_K = 250;
 
+struct Size {
+  std::uint64_t I{};
+  std::uint64_t J{};
+  std::uint64_t K{};
+};
+
 struct Config {
   std::uint64_t benchmark{10};
-  std::string size{"S"};
+  std::string preset{"S"};
   // When non-zero, use a cubic grid (dim, dim, DIM_K) and ignore --size.
   std::uint64_t dim{0};
   std::uint64_t precision{64};
-};
-
-struct Size {
-  std::uint64_t I;
-  std::uint64_t J;
-  std::uint64_t K;
+  Size size{};
 };
 
 class CuPyNumericTimer {
@@ -118,10 +119,16 @@ class CuPyNumericTimer {
 
 [[nodiscard]] Size resolve_size(const Config& config)
 {
+  if (config.size.I != 0) {
+    if (config.size.J == 0 || config.size.K == 0) {
+      throw std::runtime_error{"Grid must be fully specified with flags -i, -j, and -k"};
+    }
+    return config.size;
+  }
   if (config.dim != 0) {
     return {config.dim, config.dim, DIM_K};
   }
-  return resolve_preset_size(config.size);
+  return resolve_preset_size(config.preset);
 }
 
 // Build a Scalar whose C++ value type matches the legate Type. legate::Scalar(value, type)
@@ -307,8 +314,11 @@ int main(int argc, char** argv)
 
   Realm::CommandLineParser cp;
   cp.add_option_int("--benchmark", config.benchmark)
-    .add_option_string("--size", config.size)
+    .add_option_string("--preset", config.preset)
     .add_option_int("--dim", config.dim)
+    .add_option_int("-i", config.size.I)
+    .add_option_int("-j", config.size.J)
+    .add_option_int("-k", config.size.K)
     .add_option_int("--precision", config.precision)
     .parse_command_line(argc, argv);
 
