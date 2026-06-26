@@ -323,6 +323,7 @@ namespace {
   // any extra symbol is needed, so this is unreachable in practice; abort rather than load a new
   // (possibly foreign) instance.
   LEGATE_ABORT("No resident libcusolver found; refusing to dlopen a new copy for extra symbols");
+  return nullptr;
 }
 
 }  // namespace
