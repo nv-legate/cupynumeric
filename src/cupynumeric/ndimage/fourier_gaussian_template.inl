@@ -71,7 +71,7 @@ LEGATE_HOST_DEVICE inline double fourier_gaussian_factor(const Point<DIM>& p,
     const double q   = params.sigmas[dim] * M_PI / shape;
     const double tmp = -2.0 * q * q * k * k;
 
-    factor *= (-tmp) > 50.0 ? 0.0 : cuda::std::exp(tmp);
+    factor *= (-tmp) > 50.0 ? 0.0 : ::cuda::std::exp(tmp);
   }
 
   return factor;
