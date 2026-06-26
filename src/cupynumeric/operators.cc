@@ -23,6 +23,9 @@
 #include "cupynumeric/random/rand_util.h"
 #include "cupynumeric/nullary/window_util.h"
 
+#include <functional>
+#include <numeric>
+
 namespace cupynumeric {
 
 static legate::Logger log_cupynumeric("cupynumeric");
@@ -49,7 +52,57 @@ legate::Type reduction_accumulation_type(UnaryRedCode op_code, const legate::Typ
   }
 }
 
+struct generate_identity_fn {
+  template <UnaryRedCode OP>
+  struct generator {
+    template <legate::Type::Code CODE,
+              std::enable_if_t<UnaryRedOp<OP, CODE>::valid && !is_arg_reduce<OP>::value>* = nullptr>
+    Scalar operator()(const legate::Type&)
+    {
+      auto value = UnaryRedOp<OP, CODE>::OP::identity;
+      return Scalar(value);
+    }
+
+    template <legate::Type::Code CODE,
+              std::enable_if_t<UnaryRedOp<OP, CODE>::valid && is_arg_reduce<OP>::value>* = nullptr>
+    Scalar operator()(const legate::Type& type)
+    {
+      auto value       = UnaryRedOp<OP, CODE>::OP::identity;
+      auto argred_type = CuPyNumericRuntime::get_runtime()->get_argred_type(type);
+      return Scalar(value, argred_type);
+    }
+
+    template <legate::Type::Code CODE, std::enable_if_t<!UnaryRedOp<OP, CODE>::valid>* = nullptr>
+    Scalar operator()(const legate::Type&)
+    {
+      assert(false);
+      return Scalar(0);
+    }
+  };
+
+  template <UnaryRedCode OP>
+  Scalar operator()(const legate::Type& type)
+  {
+    return legate::type_dispatch(type.code(), generator<OP>{}, type);
+  }
+};
+
 }  // namespace
+
+Scalar get_reduction_identity(UnaryRedCode op, const legate::Type& type)
+{
+  static std::map<std::pair<UnaryRedCode, legate::Type::Code>, Scalar> identities;
+
+  auto key    = std::make_pair(op, type.code());
+  auto finder = identities.find(key);
+  if (identities.end() != finder) {
+    return finder->second;
+  }
+
+  auto identity = op_dispatch(op, generate_identity_fn{}, type);
+  identities.insert({key, identity});
+  return identity;
+}
 
 NDArray array(std::vector<uint64_t> shape, const legate::Type& type)
 {
@@ -243,7 +296,12 @@ NDArray zeros(std::vector<uint64_t> shape, std::optional<legate::Type> type)
 NDArray full(std::vector<uint64_t> shape, const Scalar& value)
 {
   auto runtime = CuPyNumericRuntime::get_runtime();
-  auto out     = runtime->create_array(std::move(shape), value.type());
+
+  if (std::reduce(shape.begin(), shape.end(), 1, std::multiplies<uint64_t>{}) == 1) {
+    return runtime->create_array(shape, value);
+  }
+
+  auto out = runtime->create_array(std::move(shape), value.type());
   out.fill(value);
   return out;
 }
@@ -711,7 +769,8 @@ NDArray dot(NDArray a, NDArray b)
 
   auto runtime = CuPyNumericRuntime::get_runtime();
   auto c_dtype = a.type();
-  auto c       = runtime->create_array(std::move(c_shape), c_dtype);
+  auto c       = full(c_shape, get_reduction_identity(UnaryRedCode::SUM, c_dtype));
+
   // Perform operation
   c.contract(modes_vec[2], std::move(a), modes_vec[0], std::move(b), modes_vec[1], mode2extent);
   return c;

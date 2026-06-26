@@ -22,10 +22,13 @@
 #include "legate.h"
 #include "cupynumeric/ndarray.h"
 #include "cupynumeric/typedefs.h"
+#include "cupynumeric/unary/unary_red_util.h"
 
 namespace cupynumeric {
 
 legate::Logger& cupynumeric_log();
+
+Scalar get_reduction_identity(UnaryRedCode op, const legate::Type& type);
 
 void initialize(int32_t argc, char** argv);
 

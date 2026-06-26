@@ -52,6 +52,11 @@ NDArray CuPyNumericRuntime::create_array(std::vector<uint64_t> shape, const lega
   return NDArray(std::move(store));
 }
 
+NDArray CuPyNumericRuntime::create_array(const std::vector<uint64_t>& shape, const Scalar& value)
+{
+  return NDArray{legate_runtime_->create_store(value, legate::Shape{shape})};
+}
+
 NDArray CuPyNumericRuntime::create_array(legate::LogicalStore&& store)
 {
   return NDArray(std::move(store));

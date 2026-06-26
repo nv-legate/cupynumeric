@@ -34,6 +34,7 @@ class CuPyNumericRuntime {
  public:
   NDArray create_array(const legate::Type& type);
   NDArray create_array(std::vector<uint64_t> shape, const legate::Type& type);
+  NDArray create_array(const std::vector<uint64_t>& shape, const Scalar& value);
   NDArray create_array(legate::LogicalStore&& store);
   NDArray create_array(const legate::Type& type, int32_t dim);
   legate::LogicalStore create_scalar_store(const Scalar& value);

@@ -21,6 +21,30 @@
 
 namespace cupynumeric {
 
+template <typename ARG, typename VAL>
+static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
+  dense_kernel_host_fill_value(size_t volume, ARG* out, VAL fill_value)
+{
+  const size_t idx = global_tid_1d();
+  if (idx >= volume) {
+    return;
+  }
+  out[idx] = fill_value;
+}
+
+template <typename WriteAcc, typename VAL, typename Pitches, typename Rect>
+static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
+  generic_kernel_host_fill_value(
+    size_t volume, WriteAcc out, VAL fill_value, Pitches pitches, Rect rect)
+{
+  const size_t idx = global_tid_1d();
+  if (idx >= volume) {
+    return;
+  }
+  auto point = pitches.unflatten(idx, rect.lo);
+  out[point] = fill_value;
+}
+
 template <typename ARG, typename ReadAcc>
 static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   dense_kernel(size_t volume, ARG* out, ReadAcc fill_value)
@@ -50,7 +74,8 @@ struct FillImplBody<VariantKind::GPU, VAL, DIM> {
   explicit FillImplBody(TaskContext context) : context(context) {}
 
   void operator()(AccessorWO<VAL, DIM> out,
-                  AccessorRO<VAL, 1> in,
+                  bool host_fill_value,
+                  const VAL* in,
                   const Pitches<DIM - 1>& pitches,
                   const Rect<DIM>& rect,
                   bool dense) const
@@ -58,11 +83,21 @@ struct FillImplBody<VariantKind::GPU, VAL, DIM> {
     size_t volume       = rect.volume();
     const size_t blocks = (volume + THREADS_PER_BLOCK - 1) / THREADS_PER_BLOCK;
     auto stream         = context.get_task_stream();
+
     if (dense) {
       auto outptr = out.ptr(rect);
-      dense_kernel<<<blocks, THREADS_PER_BLOCK, 0, stream>>>(volume, outptr, in);
+      if (host_fill_value) {
+        dense_kernel_host_fill_value<<<blocks, THREADS_PER_BLOCK, 0, stream>>>(volume, outptr, *in);
+      } else {
+        dense_kernel<<<blocks, THREADS_PER_BLOCK, 0, stream>>>(volume, outptr, in);
+      }
     } else {
-      generic_kernel<<<blocks, THREADS_PER_BLOCK, 0, stream>>>(volume, out, in, pitches, rect);
+      if (host_fill_value) {
+        generic_kernel_host_fill_value<<<blocks, THREADS_PER_BLOCK, 0, stream>>>(
+          volume, out, *in, pitches, rect);
+      } else {
+        generic_kernel<<<blocks, THREADS_PER_BLOCK, 0, stream>>>(volume, out, in, pitches, rect);
+      }
     }
     CUPYNUMERIC_CHECK_CUDA_STREAM(stream);
   }

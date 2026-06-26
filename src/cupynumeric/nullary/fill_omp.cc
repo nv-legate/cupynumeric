@@ -32,13 +32,14 @@ struct FillImplBody<VariantKind::OMP, VAL, DIM> {
   explicit FillImplBody(TaskContext context) : context(context) {}
 
   void operator()(AccessorWO<VAL, DIM> out,
-                  AccessorRO<VAL, 1> in,
+                  bool /*host_fill_value*/,
+                  const VAL* in,
                   const Pitches<DIM - 1>& pitches,
                   const Rect<DIM>& rect,
                   bool dense) const
   {
-    auto fill_value = in[0];
-    size_t volume   = rect.volume();
+    const auto fill_value = *in;
+    size_t volume         = rect.volume();
     if (dense) {
       auto outptr = out.ptr(rect);
 #pragma omp parallel for schedule(static)

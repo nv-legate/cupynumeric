@@ -67,56 +67,6 @@ struct get_typesize_fn {
   }
 };
 
-struct generate_identity_fn {
-  template <UnaryRedCode OP>
-  struct generator {
-    template <legate::Type::Code CODE,
-              std::enable_if_t<UnaryRedOp<OP, CODE>::valid && !is_arg_reduce<OP>::value>* = nullptr>
-    Scalar operator()(const legate::Type&)
-    {
-      auto value = UnaryRedOp<OP, CODE>::OP::identity;
-      return Scalar(value);
-    }
-
-    template <legate::Type::Code CODE,
-              std::enable_if_t<UnaryRedOp<OP, CODE>::valid && is_arg_reduce<OP>::value>* = nullptr>
-    Scalar operator()(const legate::Type& type)
-    {
-      auto value       = UnaryRedOp<OP, CODE>::OP::identity;
-      auto argred_type = CuPyNumericRuntime::get_runtime()->get_argred_type(type);
-      return Scalar(value, argred_type);
-    }
-
-    template <legate::Type::Code CODE, std::enable_if_t<!UnaryRedOp<OP, CODE>::valid>* = nullptr>
-    Scalar operator()(const legate::Type&)
-    {
-      assert(false);
-      return Scalar(0);
-    }
-  };
-
-  template <UnaryRedCode OP>
-  Scalar operator()(const legate::Type& type)
-  {
-    return legate::type_dispatch(type.code(), generator<OP>{}, type);
-  }
-};
-
-Scalar get_reduction_identity(UnaryRedCode op, const legate::Type& type)
-{
-  static std::map<std::pair<UnaryRedCode, legate::Type::Code>, Scalar> identities;
-
-  auto key    = std::make_pair(op, type.code());
-  auto finder = identities.find(key);
-  if (identities.end() != finder) {
-    return finder->second;
-  }
-
-  auto identity = op_dispatch(op, generate_identity_fn{}, type);
-  identities.insert({key, identity});
-  return identity;
-}
-
 const std::unordered_map<UnaryRedCode, legate::ReductionOpKind> TO_CORE_REDOP = {
   {UnaryRedCode::ALL, legate::ReductionOpKind::MUL},
   {UnaryRedCode::ANY, legate::ReductionOpKind::ADD},
@@ -294,12 +244,10 @@ void NDArray::fill(const Scalar& value)
 
   auto runtime = CuPyNumericRuntime::get_runtime();
 
-  auto fill_value = runtime->create_scalar_store(value);
-
   auto task = runtime->create_task(CuPyNumericOpCode::CUPYNUMERIC_FILL);
 
   task.add_output(store_);
-  task.add_input(fill_value);
+  task.add_scalar_arg(value);
 
   runtime->submit(std::move(task));
 }
@@ -2015,9 +1963,6 @@ void NDArray::contract(const std::vector<char>& lhs_modes,
   }
   // to-do: support np.float16
 
-  // Clear output array
-  auto zero = legate::type_dispatch(type().code(), generate_zero_fn{});
-  fill(zero);
   // Pull out the stores
   auto lhs_s   = store_;
   auto rhs1_s  = rhs1.store_;

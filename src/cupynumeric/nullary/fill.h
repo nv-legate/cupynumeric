@@ -22,7 +22,8 @@ namespace cupynumeric {
 
 struct FillArgs {
   legate::PhysicalStore out;
-  legate::PhysicalStore fill_value;
+  bool host_fill_value;
+  const void* fill_value;
 };
 
 class FillTask : public CuPyNumericTask<FillTask> {

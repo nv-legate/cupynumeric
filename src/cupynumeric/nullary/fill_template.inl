@@ -46,8 +46,7 @@ struct FillImpl {
       return;
     }
 
-    auto out        = args.out.write_accessor<VAL, DIM>(rect);
-    auto fill_value = args.fill_value.read_accessor<VAL, 1>();
+    auto out = args.out.write_accessor<VAL, DIM>(rect);
 
 #if !LEGATE_DEFINED(LEGATE_BOUNDS_CHECKS)
     // Check to see if this is dense or not
@@ -56,7 +55,8 @@ struct FillImpl {
     // No dense execution if we're doing bounds checks
     bool dense = false;
 #endif
-    FillImplBody<KIND, VAL, DIM>{context}(out, fill_value, pitches, rect, dense);
+    FillImplBody<KIND, VAL, DIM>{context}(
+      out, args.host_fill_value, static_cast<const VAL*>(args.fill_value), pitches, rect, dense);
   }
 
   template <Type::Code CODE, int DIM>
@@ -70,7 +70,11 @@ struct FillImpl {
 template <VariantKind KIND>
 static void fill_template(TaskContext& context)
 {
-  FillArgs args{context.output(0), context.input(0)};
+  const bool host_fill_value = context.num_scalars() > 0;
+  const void* fill_value =
+    host_fill_value ? context.scalar(0).ptr() : context.input(0).get_inline_allocation().ptr;
+
+  FillArgs args{context.output(0), host_fill_value, fill_value};
   double_dispatch(
     std::max<int32_t>(args.out.dim(), 1), args.out.code(), FillImpl<KIND>{context}, args);
 }
