@@ -209,7 +209,7 @@ class CupynumericRuntimeSettings(Settings):
     ufunc_native: EnvOnlySetting[bool] = EnvOnlySetting(
         "ufunc_native",
         "CUPYNUMERIC_UFUNC_NATIVE",
-        default=False,
+        default=True,
         convert=convert_bool,
         help="""
         Enable the experimental native C++ ufunc dispatch path.

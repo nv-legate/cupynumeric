@@ -62,22 +62,21 @@ class CuPyNumericTimer(Timer):
         self._blocking = blocking
 
     def start(self) -> None:
-        from legate.timing import time
+        from legate.core import get_legate_runtime
+        from time import perf_counter_ns
 
-        s = time("us")
-
-        # casting to int blocks until the task computing `t` is complete,
-        # guaranteeing we record a time before subsequent tasks are launched
-        self._start_time = int(s) if self._blocking else s
+        get_legate_runtime().issue_execution_fence(True)
+        self._start_time = perf_counter_ns() / 1000.0
 
     def stop(self) -> float:
-        from legate.timing import time
+        from legate.core import get_legate_runtime
+        from time import perf_counter_ns
 
         assert self._start_time is not None, NO_START_ERR_MSG
 
-        e = time("us")
-        _end_time = int(e) if self._blocking else e
-        return float((_end_time - self._start_time) / 1000.0)
+        get_legate_runtime().issue_execution_fence(True)
+        end_time = perf_counter_ns() / 1000.0
+        return (end_time - self._start_time) / 1000.0
 
     def sync(self, sync_mode: SyncMode) -> None:
         if sync_mode != "none":
@@ -191,7 +190,7 @@ def get_timer(np: ModuleType, *, blocking: bool = False) -> Timer:
         case "cupy":
             return CuPyTimer(blocking=blocking)
         case "cupynumeric":
-            return NumPyTimer()
+            return CuPyNumericTimer()
         case _:
             raise RuntimeError(f"Unsupported array module {np.__name__}")
 
