@@ -17,10 +17,10 @@ from __future__ import annotations
 from functools import cache, wraps
 from typing import Callable, ParamSpec, TypeVar
 
-from legate.core import get_legate_runtime, track_provenance, ProfileRange
+from legate.core import get_legate_runtime, track_provenance
 
 
-__all__ = ("profiling_wrapper", "ProfileRange")
+__all__ = "profiling_wrapper"
 
 ProfileName = str | Callable[..., str]
 P = ParamSpec("P")
@@ -65,9 +65,7 @@ def profiling_wrapper(
     @wraps(func)
     @track_provenance()
     def _profiling_wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
-        profile_name = name(*args, **kwargs) if callable(name) else name
         # Execute within profiling range
-        with ProfileRange(profile_name):
-            return func(*args, **kwargs)
+        return func(*args, **kwargs)
 
     return _profiling_wrapper
