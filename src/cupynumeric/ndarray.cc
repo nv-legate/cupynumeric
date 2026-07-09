@@ -1995,7 +1995,7 @@ void NDArray::contract(const std::vector<char>& lhs_modes,
 
       auto task   = runtime->create_task(CuPyNumericOpCode::CUPYNUMERIC_MATVECMUL);
       auto redop  = get_reduction_op(UnaryRedCode::SUM);
-      auto p_lhs  = task.add_reduction(lhs_s, redop);
+      auto p_lhs  = task.add_reduction(lhs_s, redop, true);
       auto p_rhs1 = task.add_input(rhs1_s);
       auto p_rhs2 = task.add_input(rhs2_s);
       task.add_constraint(align(p_lhs, p_rhs1));
