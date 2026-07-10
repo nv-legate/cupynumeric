@@ -37,7 +37,9 @@ struct BinaryOpImplBody<VariantKind::CPU, OP_CODE, CODE, DIM> {
                   AccessorRO<RHS2, DIM> in2,
                   const Pitches<DIM - 1>& pitches,
                   const Rect<DIM>& rect,
-                  bool dense) const
+                  bool dense,
+                  bool,
+                  bool) const
   {
     const size_t volume = rect.volume();
     if (dense) {

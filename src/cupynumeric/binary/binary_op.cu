@@ -75,6 +75,28 @@ void dense_case(
                     });
 }
 
+template <typename FUNC, typename LHS, typename RHS1, typename RHS2>
+void dense_rhs1_scalar_case(
+  size_t volume, FUNC func, LHS* out, const RHS1* in1, const RHS2* in2, cudaStream_t stream)
+{
+  thrust::transform(DEFAULT_POLICY.on(stream),
+                    in2,
+                    in2 + volume,
+                    out,
+                    [func, in1] __device__(auto&& value) noexcept { return func(*in1, value); });
+}
+
+template <typename FUNC, typename LHS, typename RHS1, typename RHS2>
+void dense_rhs2_scalar_case(
+  size_t volume, FUNC func, LHS* out, const RHS1* in1, const RHS2* in2, cudaStream_t stream)
+{
+  thrust::transform(DEFAULT_POLICY.on(stream),
+                    in1,
+                    in1 + volume,
+                    out,
+                    [func, in2] __device__(auto&& value) noexcept { return func(value, *in2); });
+}
+
 template <BinaryOpCode OP_CODE, Type::Code CODE, int DIM>
 struct BinaryOpImplBody<VariantKind::GPU, OP_CODE, CODE, DIM> {
   TaskContext context;
@@ -91,7 +113,9 @@ struct BinaryOpImplBody<VariantKind::GPU, OP_CODE, CODE, DIM> {
                   AccessorRO<RHS2, DIM> in2,
                   const Pitches<DIM - 1>& pitches,
                   const Rect<DIM>& rect,
-                  bool dense) const
+                  bool dense,
+                  bool dense_rhs1_scalar,
+                  bool dense_rhs2_scalar) const
   {
     size_t volume       = rect.volume();
     const size_t blocks = (volume + THREADS_PER_BLOCK - 1) / THREADS_PER_BLOCK;
@@ -101,6 +125,18 @@ struct BinaryOpImplBody<VariantKind::GPU, OP_CODE, CODE, DIM> {
       auto in1ptr = in1.ptr(rect);
       auto in2ptr = in2.ptr(rect);
       dense_case(volume, func, outptr, in1ptr, in2ptr, stream);
+    } else if (dense_rhs1_scalar) {
+      size_t strides[DIM];
+      auto outptr = out.ptr(rect);
+      auto in1ptr = in1.ptr(rect, strides);
+      auto in2ptr = in2.ptr(rect);
+      dense_rhs1_scalar_case(volume, func, outptr, in1ptr, in2ptr, stream);
+    } else if (dense_rhs2_scalar) {
+      size_t strides[DIM];
+      auto outptr = out.ptr(rect);
+      auto in1ptr = in1.ptr(rect);
+      auto in2ptr = in2.ptr(rect, strides);
+      dense_rhs2_scalar_case(volume, func, outptr, in1ptr, in2ptr, stream);
     } else {
       generic_kernel<<<blocks, THREADS_PER_BLOCK, 0, stream>>>(
         volume, func, out, in1, in2, pitches, rect);

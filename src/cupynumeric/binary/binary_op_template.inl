@@ -54,17 +54,28 @@ struct BinaryOpImpl {
     auto in1 = args.in1.read_accessor<RHS1, DIM>(rect);
     auto in2 = args.in2.read_accessor<RHS2, DIM>(rect);
 
+    auto is_scalar = [](auto&& accessor) noexcept {
+      return accessor.strides == Point<DIM>::ZEROES();
+    };
+
 #if !LEGATE_DEFINED(LEGATE_BOUNDS_CHECKS)
     // Check to see if this is dense or not
-    bool dense = out.accessor.is_dense_row_major(rect) && in1.accessor.is_dense_row_major(rect) &&
-                 in2.accessor.is_dense_row_major(rect);
+    const bool out_dense         = out.accessor.is_dense_row_major(rect);
+    const bool in1_dense         = in1.accessor.is_dense_row_major(rect);
+    const bool in2_dense         = in2.accessor.is_dense_row_major(rect);
+    const bool dense             = out_dense && in1_dense && in2_dense;
+    const bool dense_rhs1_scalar = out_dense && is_scalar(in1.accessor) && in2_dense;
+    const bool dense_rhs2_scalar = out_dense && in1_dense && is_scalar(in2.accessor);
 #else
     // No dense execution if we're doing bounds checks
-    bool dense = false;
+    const bool dense             = false;
+    const bool dense_rhs1_scalar = false;
+    const bool dense_rhs2_scalar = false;
 #endif
 
     OP func{args.args};
-    BinaryOpImplBody<KIND, OP_CODE, CODE, DIM>{context}(func, out, in1, in2, pitches, rect, dense);
+    BinaryOpImplBody<KIND, OP_CODE, CODE, DIM>{context}(
+      func, out, in1, in2, pitches, rect, dense, dense_rhs1_scalar, dense_rhs2_scalar);
   }
 
   template <Type::Code CODE, int DIM, std::enable_if_t<!BinaryOp<OP_CODE, CODE>::valid>* = nullptr>
