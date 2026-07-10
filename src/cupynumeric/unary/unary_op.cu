@@ -18,6 +18,12 @@
 #include "cupynumeric/unary/unary_op_template.inl"
 
 #include "cupynumeric/cuda_help.h"
+#include "cupynumeric/utilities/thrust_util.h"
+
+#include <thrust/execution_policy.h>
+#include <thrust/functional.h>
+#include <thrust/iterator/transform_iterator.h>
+#include <thrust/iterator/counting_iterator.h>
 
 #include <cstdint>
 #include <type_traits>
@@ -80,6 +86,12 @@ static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
     return;
   }
   out[idx] = func(in[idx]);
+}
+
+template <typename FUNC, typename ARG, typename RES>
+void dense_case(size_t volume, FUNC func, RES* out, const ARG* in, cudaStream_t stream)
+{
+  thrust::transform(DEFAULT_POLICY.on(stream), in, in + volume, out, func);
 }
 
 template <typename Function, typename ReadAcc, typename WriteAcc, typename Pitches, typename Rect>
@@ -154,12 +166,12 @@ struct UnaryOpImplBody<VariantKind::GPU, OP_CODE, CODE, DIM> {
           return;
         }
         if (same_size_ranges_overlap(outptr, inptr, bytes)) {
-          dense_kernel<<<blocks, THREADS_PER_BLOCK, 0, stream>>>(volume, func, outptr, inptr);
+          dense_case(volume, func, outptr, inptr, stream);
         } else {
           CUPYNUMERIC_CHECK_CUDA(cudaMemcpyAsync(outptr, inptr, bytes, copy_kind, stream));
         }
       } else {
-        dense_kernel<<<blocks, THREADS_PER_BLOCK, 0, stream>>>(volume, func, outptr, inptr);
+        dense_case(volume, func, outptr, inptr, stream);
       }
     } else {
       generic_kernel<<<blocks, THREADS_PER_BLOCK, 0, stream>>>(

@@ -18,6 +18,12 @@
 #include "cupynumeric/unary/convert_template.inl"
 
 #include "cupynumeric/cuda_help.h"
+#include "cupynumeric/utilities/thrust_util.h"
+
+#include <thrust/execution_policy.h>
+#include <thrust/functional.h>
+#include <thrust/iterator/transform_iterator.h>
+#include <thrust/iterator/counting_iterator.h>
 
 namespace cupynumeric {
 
@@ -44,6 +50,12 @@ static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   out[point] = func(in[point]);
 }
 
+template <typename FUNC, typename ARG, typename RES>
+void dense_case(size_t volume, FUNC func, RES* out, const ARG* in, cudaStream_t stream)
+{
+  thrust::transform(DEFAULT_POLICY.on(stream), in, in + volume, out, func);
+}
+
 template <ConvertCode NAN_OP, Type::Code DST_TYPE, Type::Code SRC_TYPE, int DIM>
 struct ConvertImplBody<VariantKind::GPU, NAN_OP, DST_TYPE, SRC_TYPE, DIM> {
   TaskContext context;
@@ -66,7 +78,7 @@ struct ConvertImplBody<VariantKind::GPU, NAN_OP, DST_TYPE, SRC_TYPE, DIM> {
     if (dense) {
       auto outptr = out.ptr(rect);
       auto inptr  = in.ptr(rect);
-      dense_kernel<<<blocks, THREADS_PER_BLOCK, 0, stream>>>(volume, func, outptr, inptr);
+      dense_case(volume, func, outptr, inptr, stream);
     } else {
       generic_kernel<<<blocks, THREADS_PER_BLOCK, 0, stream>>>(
         volume, func, out, in, pitches, rect);
