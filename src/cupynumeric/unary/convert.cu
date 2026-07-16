@@ -15,28 +15,12 @@
  */
 
 #include "cupynumeric/unary/convert.h"
+#include "cupynumeric/unary/convert_dense.h"
 #include "cupynumeric/unary/convert_template.inl"
 
 #include "cupynumeric/cuda_help.h"
-#include "cupynumeric/utilities/thrust_util.h"
-
-#include <thrust/execution_policy.h>
-#include <thrust/functional.h>
-#include <thrust/iterator/transform_iterator.h>
-#include <thrust/iterator/counting_iterator.h>
 
 namespace cupynumeric {
-
-template <typename Function, typename ARG, typename RES>
-static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
-  dense_kernel(size_t volume, Function func, RES* out, const ARG* in)
-{
-  const size_t idx = global_tid_1d();
-  if (idx >= volume) {
-    return;
-  }
-  out[idx] = func(in[idx]);
-}
 
 template <typename Function, typename ReadAcc, typename WriteAcc, typename Pitches, typename Rect>
 static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
@@ -48,12 +32,6 @@ static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   }
   auto point = pitches.unflatten(idx, rect.lo);
   out[point] = func(in[point]);
-}
-
-template <typename FUNC, typename ARG, typename RES>
-void dense_case(size_t volume, FUNC func, RES* out, const ARG* in, cudaStream_t stream)
-{
-  thrust::transform(DEFAULT_POLICY.on(stream), in, in + volume, out, func);
 }
 
 template <ConvertCode NAN_OP, Type::Code DST_TYPE, Type::Code SRC_TYPE, int DIM>

@@ -15,15 +15,10 @@
  */
 
 #include "cupynumeric/unary/unary_op.h"
+#include "cupynumeric/unary/unary_op_dense.h"
 #include "cupynumeric/unary/unary_op_template.inl"
 
 #include "cupynumeric/cuda_help.h"
-#include "cupynumeric/utilities/thrust_util.h"
-
-#include <thrust/execution_policy.h>
-#include <thrust/functional.h>
-#include <thrust/iterator/transform_iterator.h>
-#include <thrust/iterator/counting_iterator.h>
 
 #include <cstdint>
 #include <type_traits>
@@ -75,23 +70,6 @@ static cudaMemcpyKind dense_copy_kind(mapping::StoreTarget out, mapping::StoreTa
   }
   LEGATE_ABORT("Unhandled store target for GPU dense copy");
   return cudaMemcpyDefault;
-}
-
-template <typename Function, typename ARG, typename RES>
-static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
-  dense_kernel(size_t volume, Function func, RES* out, const ARG* in)
-{
-  const size_t idx = global_tid_1d();
-  if (idx >= volume) {
-    return;
-  }
-  out[idx] = func(in[idx]);
-}
-
-template <typename FUNC, typename ARG, typename RES>
-void dense_case(size_t volume, FUNC func, RES* out, const ARG* in, cudaStream_t stream)
-{
-  thrust::transform(DEFAULT_POLICY.on(stream), in, in + volume, out, func);
 }
 
 template <typename Function, typename ReadAcc, typename WriteAcc, typename Pitches, typename Rect>

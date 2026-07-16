@@ -266,13 +266,18 @@ if(Legion_USE_CUDA)
     src/cupynumeric/scan/scan_global.cu
     src/cupynumeric/scan/scan_local.cu
     src/cupynumeric/binary/binary_op.cu
+    src/cupynumeric/binary/binary_op_dense.cu
+    src/cupynumeric/binary/binary_op_dense_rhs1_scalar.cu
+    src/cupynumeric/binary/binary_op_dense_rhs2_scalar.cu
     src/cupynumeric/binary/binary_red.cu
     src/cupynumeric/bits/packbits.cu
     src/cupynumeric/bits/unpackbits.cu
     src/cupynumeric/unary/scalar_unary_red.cu
     src/cupynumeric/unary/unary_red.cu
     src/cupynumeric/unary/unary_op.cu
+    src/cupynumeric/unary/unary_op_dense.cu
     src/cupynumeric/unary/convert.cu
+    src/cupynumeric/unary/convert_dense.cu
     src/cupynumeric/nullary/arange.cu
     src/cupynumeric/nullary/eye.cu
     src/cupynumeric/nullary/fill.cu

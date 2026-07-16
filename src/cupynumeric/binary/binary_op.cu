@@ -15,29 +15,12 @@
  */
 
 #include "cupynumeric/binary/binary_op.h"
+#include "cupynumeric/binary/binary_op_dense.h"
 #include "cupynumeric/binary/binary_op_template.inl"
 
 #include "cupynumeric/cuda_help.h"
-#include "cupynumeric/utilities/thrust_util.h"
-
-#include <thrust/execution_policy.h>
-#include <thrust/functional.h>
-#include <thrust/iterator/transform_iterator.h>
-#include <thrust/iterator/counting_iterator.h>
-#include <thrust/iterator/zip_iterator.h>
 
 namespace cupynumeric {
-
-template <typename Function, typename LHS, typename RHS1, typename RHS2>
-static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
-  dense_kernel(size_t volume, Function func, LHS* out, const RHS1* in1, const RHS2* in2)
-{
-  const size_t idx = global_tid_1d();
-  if (idx >= volume) {
-    return;
-  }
-  out[idx] = func(in1[idx], in2[idx]);
-}
 
 template <typename Function,
           typename WriteAcc,
@@ -60,41 +43,6 @@ static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   }
   auto point = pitches.unflatten(idx, rect.lo);
   out[point] = func(in1[point], in2[point]);
-}
-
-template <typename FUNC, typename LHS, typename RHS1, typename RHS2>
-void dense_case(
-  size_t volume, FUNC func, LHS* out, const RHS1* in1, const RHS2* in2, cudaStream_t stream)
-{
-  thrust::transform(DEFAULT_POLICY.on(stream),
-                    thrust::make_zip_iterator(thrust::make_tuple(in1, in2)),
-                    thrust::make_zip_iterator(thrust::make_tuple(in1 + volume, in2 + volume)),
-                    out,
-                    [func] __device__(auto&& pair) noexcept {
-                      return func(thrust::get<0>(pair), thrust::get<1>(pair));
-                    });
-}
-
-template <typename FUNC, typename LHS, typename RHS1, typename RHS2>
-void dense_rhs1_scalar_case(
-  size_t volume, FUNC func, LHS* out, const RHS1* in1, const RHS2* in2, cudaStream_t stream)
-{
-  thrust::transform(DEFAULT_POLICY.on(stream),
-                    in2,
-                    in2 + volume,
-                    out,
-                    [func, in1] __device__(auto&& value) noexcept { return func(*in1, value); });
-}
-
-template <typename FUNC, typename LHS, typename RHS1, typename RHS2>
-void dense_rhs2_scalar_case(
-  size_t volume, FUNC func, LHS* out, const RHS1* in1, const RHS2* in2, cudaStream_t stream)
-{
-  thrust::transform(DEFAULT_POLICY.on(stream),
-                    in1,
-                    in1 + volume,
-                    out,
-                    [func, in2] __device__(auto&& value) noexcept { return func(value, *in2); });
 }
 
 template <BinaryOpCode OP_CODE, Type::Code CODE, int DIM>
