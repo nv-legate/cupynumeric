@@ -165,7 +165,7 @@ struct UniqueImplBody<VariantKind::GPU, CODE, DIM> {
     VAL* ptr  = temp.ptr(0);
     VAL* end  = ptr;
     if (volume > 0) {
-      if (in.accessor.is_dense_arbitrary(rect)) {
+      if (in.is_dense_arbitrary(rect)) {
         auto* src = in.ptr(rect.lo);
         CUPYNUMERIC_CHECK_CUDA(
           cudaMemcpyAsync(ptr, src, sizeof(VAL) * volume, cudaMemcpyDeviceToDevice, stream));

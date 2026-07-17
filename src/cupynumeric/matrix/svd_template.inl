@@ -101,9 +101,9 @@ struct SvdImpl {
     auto s_acc  = s_array.write_accessor<VAL_REAL, 1>(s_shape);
     auto vh_acc = vh_array.write_accessor<VAL, 2>(vh_shape);
 #ifdef DEBUG_CUPYNUMERIC
-    assert(a_acc.accessor.is_dense_col_major(a_shape));
-    assert(u_acc.accessor.is_dense_col_major(u_shape));
-    assert(vh_acc.accessor.is_dense_col_major(vh_shape));
+    assert(a_acc.is_dense_col_major(a_shape));
+    assert(u_acc.is_dense_col_major(u_shape));
+    assert(vh_acc.is_dense_col_major(vh_shape));
     assert(m > 0 && n > 0 && k > 0);
 #endif
 

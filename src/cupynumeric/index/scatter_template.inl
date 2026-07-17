@@ -81,9 +81,8 @@ struct ScatterImplBody {
 
 #if !LEGATE_DEFINED(LEGATE_BOUNDS_CHECKS)
     // Check to see if this is dense or not
-    bool dense = out_acc.accessor.is_dense_row_major(out_rect) &&
-                 src_acc.accessor.is_dense_row_major(src_rect) &&
-                 idx_acc.accessor.is_dense_row_major(idx_rect);
+    bool dense = out_acc.is_dense_row_major(out_rect) && src_acc.is_dense_row_major(src_rect) &&
+                 idx_acc.is_dense_row_major(idx_rect);
 #else
     // No dense execution if we're doing bounds checks
     bool dense = false;

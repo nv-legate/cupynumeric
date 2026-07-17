@@ -59,7 +59,7 @@ struct UnaryOpImpl {
 
 #if !LEGATE_DEFINED(LEGATE_BOUNDS_CHECKS)
     // Check to see if this is dense or not
-    bool dense = out.accessor.is_dense_row_major(rect) && in.accessor.is_dense_row_major(rect);
+    bool dense = out.is_dense_row_major(rect) && in.is_dense_row_major(rect);
 #else
     // No dense execution if we're doing bounds checks
     bool dense = false;
@@ -113,8 +113,8 @@ struct MultiOutUnaryOpImpl {
 
 #if !LEGATE_DEFINED(LEGATE_BOUNDS_CHECKS)
     // Check to see if this is dense or not
-    bool dense = lhs.accessor.is_dense_row_major(rect) && rhs1.accessor.is_dense_row_major(rect) &&
-                 rhs2.accessor.is_dense_row_major(rect);
+    bool dense = lhs.is_dense_row_major(rect) && rhs1.is_dense_row_major(rect) &&
+                 rhs2.is_dense_row_major(rect);
 #else
     // No dense execution if we're doing bounds checks
     bool dense = false;
@@ -170,7 +170,7 @@ struct UnaryCopyImpl {
 
 #if !LEGATE_DEFINED(LEGATE_BOUNDS_CHECKS)
     // Check to see if this is dense or not
-    bool dense = out.accessor.is_dense_row_major(rect) && in.accessor.is_dense_row_major(rect);
+    bool dense = out.is_dense_row_major(rect) && in.is_dense_row_major(rect);
 #else
     // No dense execution if we're doing bounds checks
     bool dense = false;

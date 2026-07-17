@@ -75,9 +75,9 @@ struct QrImpl {
     auto q_acc = q_array.write_accessor<VAL, 2>(q_shape);
     auto r_acc = r_array.write_accessor<VAL, 2>(r_shape);
 #ifdef DEBUG_CUPYNUMERIC
-    assert(a_acc.accessor.is_dense_col_major(a_shape));
-    assert(q_acc.accessor.is_dense_col_major(q_shape));
-    assert(r_acc.accessor.is_dense_col_major(r_shape));
+    assert(a_acc.is_dense_col_major(a_shape));
+    assert(q_acc.is_dense_col_major(q_shape));
+    assert(r_acc.is_dense_col_major(r_shape));
     assert(m > 0 && n > 0 && k > 0);
 #endif
 

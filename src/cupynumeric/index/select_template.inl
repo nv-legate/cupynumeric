@@ -53,7 +53,7 @@ struct SelectImpl {
 
 #if !LEGATE_DEFINED(LEGATE_BOUNDS_CHECKS)
     // Check to see if this is dense or not
-    bool dense = out.accessor.is_dense_row_major(out_rect);
+    bool dense = out.is_dense_row_major(out_rect);
 #else
     // No dense execution if we're doing bounds checks
     bool dense = false;
@@ -63,14 +63,14 @@ struct SelectImpl {
     condlist.reserve(args.inputs.size() / 2);
     for (int32_t i = 0; i < args.inputs.size() / 2; i++) {
       condlist.push_back(args.inputs[i].read_accessor<bool, DIM>(out_rect));
-      dense = dense && condlist.back().accessor.is_dense_row_major(out_rect);
+      dense = dense && condlist.back().is_dense_row_major(out_rect);
     }
 
     std::vector<AccessorRO<VAL, DIM>> choicelist;
     choicelist.reserve(args.inputs.size() / 2);
     for (int32_t i = args.inputs.size() / 2; i < args.inputs.size(); i++) {
       choicelist.push_back(args.inputs[i].read_accessor<VAL, DIM>(out_rect));
-      dense = dense && choicelist.back().accessor.is_dense_row_major(out_rect);
+      dense = dense && choicelist.back().is_dense_row_major(out_rect);
     }
 
     VAL default_value = args.default_value.value<VAL>();

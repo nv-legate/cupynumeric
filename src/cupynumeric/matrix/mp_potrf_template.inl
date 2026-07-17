@@ -76,10 +76,10 @@ struct MpPotrfImpl {
 
     bool input_col_major =
       input_shape.empty() ||
-      input_array.read_accessor<VAL, 2>(input_shape).accessor.is_dense_col_major(input_shape);
+      input_array.read_accessor<VAL, 2>(input_shape).is_dense_col_major(input_shape);
     bool output_col_major =
       output_shape.empty() ||
-      output_array.write_accessor<VAL, 2>(output_shape).accessor.is_dense_col_major(output_shape);
+      output_array.write_accessor<VAL, 2>(output_shape).is_dense_col_major(output_shape);
     assert(input_col_major);
     assert(output_col_major);
 

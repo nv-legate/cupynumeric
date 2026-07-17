@@ -117,7 +117,7 @@ static void scatter_impl(PhysicalStore output,
   // Check to see if this is dense or not
   bool dense = is_dense_row_major<OUT_DIM>(out_strides, out_rect, elem_size) &&
                is_dense_row_major<SRC_DIM>(src_strides, src_rect, elem_size) &&
-               idx_acc.accessor.is_dense_row_major(idx_rect);
+               idx_acc.is_dense_row_major(idx_rect);
 #else
   // No dense execution if we're doing bounds checks
   bool dense = false;

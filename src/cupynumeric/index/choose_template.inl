@@ -50,8 +50,7 @@ struct ChooseImpl {
 
 #if !LEGATE_DEFINED(LEGATE_BOUNDS_CHECKS)
     // Check to see if this is dense or not
-    bool dense =
-      index_arr.accessor.is_dense_row_major(out_rect) && out.accessor.is_dense_row_major(out_rect);
+    bool dense = index_arr.is_dense_row_major(out_rect) && out.is_dense_row_major(out_rect);
 #else
     // No dense execution if we're doing bounds checks
     bool dense = false;
@@ -60,7 +59,7 @@ struct ChooseImpl {
     for (uint32_t i = 1; i < args.inputs.size(); i++) {
       auto rect_c = args.inputs[i].shape<DIM>();
       choices.push_back(args.inputs[i].read_accessor<VAL, DIM>(rect_c));
-      dense = dense && choices[i - 1].accessor.is_dense_row_major(out_rect);
+      dense = dense && choices[i - 1].is_dense_row_major(out_rect);
     }
     ChooseImplBody<KIND, CODE, DIM>{context}(out, index_arr, choices, out_rect, pitches, dense);
   }

@@ -1817,7 +1817,7 @@ struct SortImplBody<VariantKind::GPU, CODE, DIM> {
     auto input = input_array.read_accessor<VAL, DIM>(rect);
 
     // we allow empty domains for distributed sorting
-    assert(rect.empty() || input.accessor.is_dense_row_major(rect));
+    assert(rect.empty() || input.is_dense_row_major(rect));
 
     auto stream = context.get_task_stream();
 
@@ -1845,7 +1845,7 @@ struct SortImplBody<VariantKind::GPU, CODE, DIM> {
         local_sorted.size    = volume;
       } else {
         AccessorWO<int64_t, DIM> output = output_array.write_accessor<int64_t, DIM>(rect);
-        assert(rect.empty() || output.accessor.is_dense_row_major(rect));
+        assert(rect.empty() || output.is_dense_row_major(rect));
         indices_ptr = output.ptr(rect.lo);
       }
       size_t offset = rect.lo[DIM - 1];
@@ -1872,7 +1872,7 @@ struct SortImplBody<VariantKind::GPU, CODE, DIM> {
         local_sorted.size = volume;
       } else {
         AccessorWO<VAL, DIM> output = output_array.write_accessor<VAL, DIM>(rect);
-        assert(rect.empty() || output.accessor.is_dense_row_major(rect));
+        assert(rect.empty() || output.is_dense_row_major(rect));
         values_ptr = output.ptr(rect.lo);
       }
     }
@@ -1899,11 +1899,11 @@ struct SortImplBody<VariantKind::GPU, CODE, DIM> {
         if (volume > 0 && !is_unbound_1d_storage) {
           if (argsort) {
             auto output = output_array.write_accessor<int64_t, DIM>(rect);
-            assert(output.accessor.is_dense_row_major(rect));
+            assert(output.is_dense_row_major(rect));
             output_ptr = static_cast<void*>(output.ptr(rect.lo));
           } else {
             auto output = output_array.write_accessor<VAL, DIM>(rect);
-            assert(output.accessor.is_dense_row_major(rect));
+            assert(output.is_dense_row_major(rect));
             output_ptr = static_cast<void*>(output.ptr(rect.lo));
           }
         }

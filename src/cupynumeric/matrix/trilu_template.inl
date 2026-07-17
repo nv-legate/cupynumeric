@@ -45,7 +45,7 @@ struct TriluImpl {
     auto out = args.output.write_accessor<VAL, DIM>(shape);
     auto in  = args.input.read_accessor<VAL, DIM>(shape);
 
-    if (out.accessor.is_dense_col_major(shape)) {
+    if (out.is_dense_col_major(shape)) {
       Pitches<DIM - 1, false /*C_ORDER*/> pitches{};
       size_t volume = pitches.flatten(shape);
 

@@ -44,7 +44,7 @@ struct SearchSortedImplBody<VariantKind::CPU, CODE, DIM> {
   {
     auto input   = input_array.read_accessor<VAL, 1>(rect_base);
     auto input_v = input_values.read_accessor<VAL, DIM>(rect_values);
-    assert(input.accessor.is_dense_arbitrary(rect_base));
+    assert(input.is_dense_arbitrary(rect_base));
 
     auto* input_ptr   = input.ptr(rect_base.lo);
     auto* input_v_ptr = input_v.ptr(rect_values.lo);

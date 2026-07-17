@@ -45,7 +45,7 @@ struct WrapImpl {
     }
 
 #if !LEGATE_DEFINED(LEGATE_BOUNDS_CHECKS)
-    bool dense = out.accessor.is_dense_row_major(rect_out);
+    bool dense = out.is_dense_row_major(rect_out);
 #else
     bool dense = false;
 #endif

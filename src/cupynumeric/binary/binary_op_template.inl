@@ -54,18 +54,14 @@ struct BinaryOpImpl {
     auto in1 = args.in1.read_accessor<RHS1, DIM>(rect);
     auto in2 = args.in2.read_accessor<RHS2, DIM>(rect);
 
-    auto is_scalar = [](auto&& accessor) noexcept {
-      return accessor.strides == Point<DIM>::ZEROES();
-    };
-
 #if !LEGATE_DEFINED(LEGATE_BOUNDS_CHECKS)
     // Check to see if this is dense or not
-    const bool out_dense         = out.accessor.is_dense_row_major(rect);
-    const bool in1_dense         = in1.accessor.is_dense_row_major(rect);
-    const bool in2_dense         = in2.accessor.is_dense_row_major(rect);
+    const bool out_dense         = out.is_dense_row_major(rect);
+    const bool in1_dense         = in1.is_dense_row_major(rect);
+    const bool in2_dense         = in2.is_dense_row_major(rect);
     const bool dense             = out_dense && in1_dense && in2_dense;
-    const bool dense_rhs1_scalar = out_dense && is_scalar(in1.accessor) && in2_dense;
-    const bool dense_rhs2_scalar = out_dense && in1_dense && is_scalar(in2.accessor);
+    const bool dense_rhs1_scalar = out_dense && in1.is_scalar() && in2_dense;
+    const bool dense_rhs2_scalar = out_dense && in1_dense && in2.is_scalar();
 #else
     // No dense execution if we're doing bounds checks
     const bool dense             = false;

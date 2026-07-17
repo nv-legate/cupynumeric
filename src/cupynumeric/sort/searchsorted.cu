@@ -94,7 +94,7 @@ struct SearchSortedImplBody<VariantKind::GPU, CODE, DIM> {
   {
     auto input   = input_array.read_accessor<VAL, 1>(rect_base);
     auto input_v = input_values.read_accessor<VAL, DIM>(rect_values);
-    assert(input.accessor.is_dense_arbitrary(rect_base));
+    assert(input.is_dense_arbitrary(rect_base));
     size_t offset = rect_base.lo[0];
 
     const size_t num_blocks_desired = (num_values + THREADS_PER_BLOCK - 1) / THREADS_PER_BLOCK;

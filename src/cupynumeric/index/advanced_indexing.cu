@@ -133,8 +133,8 @@ struct AdvancedIndexingImplBody<VariantKind::GPU, CODE, IN_DIM, OUT_DIM, OUT_TYP
   {
 #if !LEGATE_DEFINED(LEGATE_BOUNDS_CHECKS)
     // Check to see if this is dense or not
-    bool index_dense = index.accessor.is_dense_row_major(rect);
-    bool dense       = input.accessor.is_dense_row_major(rect) && index_dense;
+    bool index_dense = index.is_dense_row_major(rect);
+    bool dense       = input.is_dense_row_major(rect) && index_dense;
 #else
     // No dense execution if we're doing bounds checks
     bool index_dense = false;

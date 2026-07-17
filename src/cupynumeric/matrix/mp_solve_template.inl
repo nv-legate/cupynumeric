@@ -100,12 +100,12 @@ struct MpSolveImpl {
 
     // the 2dbc conversion seems to have issues for row-wise ordered data, therefore we enforce
     // col-based in the mapper
-    bool a_col_major = a_shape.empty() ||
-                       a_array.read_accessor<VAL, 2>(a_shape).accessor.is_dense_col_major(a_shape);
-    bool b_col_major = b_shape.empty() ||
-                       b_array.read_accessor<VAL, 2>(b_shape).accessor.is_dense_col_major(b_shape);
-    bool x_col_major = x_shape.empty() ||
-                       x_array.write_accessor<VAL, 2>(x_shape).accessor.is_dense_col_major(x_shape);
+    bool a_col_major =
+      a_shape.empty() || a_array.read_accessor<VAL, 2>(a_shape).is_dense_col_major(a_shape);
+    bool b_col_major =
+      b_shape.empty() || b_array.read_accessor<VAL, 2>(b_shape).is_dense_col_major(b_shape);
+    bool x_col_major =
+      x_shape.empty() || x_array.write_accessor<VAL, 2>(x_shape).is_dense_col_major(x_shape);
 
     assert(a_col_major);
     assert(b_col_major);

@@ -62,7 +62,7 @@ struct BinaryRedImpl {
 
 #if !LEGATE_DEFINED(LEGATE_BOUNDS_CHECKS)
     // Check to see if this is dense or not
-    bool dense = in1.accessor.is_dense_row_major(rect) && in2.accessor.is_dense_row_major(rect);
+    bool dense = in1.is_dense_row_major(rect) && in2.is_dense_row_major(rect);
 #else
     // No dense execution if we're doing bounds checks
     bool dense = false;

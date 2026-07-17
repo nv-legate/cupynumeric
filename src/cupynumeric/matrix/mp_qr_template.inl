@@ -230,12 +230,12 @@ struct MpQRImpl {
     assert(n > 0 && m > 0 && mb > 0 && nb > 0 && llda > 0 && nprow > 0 && npcol > 0);
 
     // col-based in the mapper
-    bool a_col_major = a_shape.empty() ||
-                       a_array.read_accessor<VAL, 2>(a_shape).accessor.is_dense_col_major(a_shape);
-    bool q_col_major = q_shape.empty() ||
-                       q_array.write_accessor<VAL, 2>(q_shape).accessor.is_dense_col_major(q_shape);
-    bool r_col_major = r_shape.empty() ||
-                       r_array.write_accessor<VAL, 2>(r_shape).accessor.is_dense_col_major(r_shape);
+    bool a_col_major =
+      a_shape.empty() || a_array.read_accessor<VAL, 2>(a_shape).is_dense_col_major(a_shape);
+    bool q_col_major =
+      q_shape.empty() || q_array.write_accessor<VAL, 2>(q_shape).is_dense_col_major(q_shape);
+    bool r_col_major =
+      r_shape.empty() || r_array.write_accessor<VAL, 2>(r_shape).is_dense_col_major(r_shape);
 
     assert(a_col_major);
     assert(q_col_major);

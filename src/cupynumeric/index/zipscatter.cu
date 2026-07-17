@@ -183,7 +183,7 @@ struct ZipScatterImplBody<VariantKind::GPU, DIM, N> {
       LEGATE_ASSERT(input_rect == src_rect);
       index_arrays.push_back(args.inputs[i].read_accessor<VAL, DIM>(input_rect));
 #if !LEGATE_DEFINED(LEGATE_BOUNDS_CHECKS)
-      indices_dense = indices_dense && index_arrays.back().accessor.is_dense_row_major(input_rect);
+      indices_dense = indices_dense && index_arrays.back().is_dense_row_major(input_rect);
 #endif
     }
 

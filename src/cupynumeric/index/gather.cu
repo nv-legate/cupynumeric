@@ -134,7 +134,7 @@ struct GatherDimDispatchGPU {
       }
       return true;
     };
-    const bool dense = is_dense_row_major() && idx_acc.accessor.is_dense_row_major(idx_rect);
+    const bool dense = is_dense_row_major() && idx_acc.is_dense_row_major(idx_rect);
 #else
     const bool dense = false;
 #endif

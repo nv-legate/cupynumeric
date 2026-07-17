@@ -54,7 +54,7 @@ struct ConvertImpl {
 
 #if !LEGATE_DEFINED(LEGATE_BOUNDS_CHECKS)
     // Check to see if this is dense or not
-    bool dense = out.accessor.is_dense_row_major(rect) && in.accessor.is_dense_row_major(rect);
+    bool dense = out.is_dense_row_major(rect) && in.is_dense_row_major(rect);
 #else
     // No dense execution if we're doing bounds checks
     bool dense = false;

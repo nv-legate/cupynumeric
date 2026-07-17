@@ -61,8 +61,8 @@ struct Putmask {
       return;
     }
 #if !LEGATE_DEFINED(LEGATE_BOUNDS_CHECKS)
-    dense = input.accessor.is_dense_row_major(rect) && mask.accessor.is_dense_row_major(rect);
-    dense = dense && values.accessor.is_dense_row_major(rect);
+    dense = input.is_dense_row_major(rect) && mask.is_dense_row_major(rect);
+    dense = dense && values.is_dense_row_major(rect);
     if (dense) {
       inputptr = input.ptr(rect);
       maskptr  = mask.ptr(rect);

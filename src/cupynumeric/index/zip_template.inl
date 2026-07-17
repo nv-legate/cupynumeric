@@ -49,14 +49,14 @@ struct ZipImpl {
     }
 
 #if !LEGATE_DEFINED(LEGATE_BOUNDS_CHECKS)
-    bool dense = out.accessor.is_dense_row_major(out_rect);
+    bool dense = out.is_dense_row_major(out_rect);
 #else
     bool dense = false;
 #endif
     std::vector<AccessorRO<VAL, DIM>> index_arrays;
     for (uint32_t i = 0; i < args.inputs.size(); i++) {
       index_arrays.push_back(args.inputs[i].read_accessor<VAL, DIM>(args.inputs[i].shape<DIM>()));
-      dense = dense && index_arrays[i].accessor.is_dense_row_major(out_rect);
+      dense = dense && index_arrays[i].is_dense_row_major(out_rect);
     }
 
     ZipImplBody<KIND, DIM, N>{context}(out,

@@ -77,12 +77,12 @@ struct ScalarUnaryRed {
     }
 #if !LEGATE_DEFINED(LEGATE_BOUNDS_CHECKS)
     // Check to see if this is dense or not
-    if (in.accessor.is_dense_row_major(rect)) {
+    if (in.is_dense_row_major(rect)) {
       dense = true;
       inptr = in.ptr(rect);
     }
     if constexpr (HAS_WHERE) {
-      dense = dense && where.accessor.is_dense_row_major(rect);
+      dense = dense && where.is_dense_row_major(rect);
       if (dense) {
         whereptr = where.ptr(rect);
       }

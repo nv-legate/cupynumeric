@@ -45,7 +45,7 @@ __host__ static inline void copy_into_buffer(TYPE* target,
                                              size_t volume,
                                              cudaStream_t stream)
 {
-  if (acc.accessor.is_dense_row_major(rect)) {
+  if (acc.is_dense_row_major(rect)) {
     CUPYNUMERIC_CHECK_CUDA(cudaMemcpyAsync(
       target, acc.ptr(rect.lo), volume * sizeof(TYPE), cudaMemcpyDeviceToDevice, stream));
   } else {
@@ -101,7 +101,7 @@ __host__ static inline void cufft_operation(AccessorWO<OUTPUT_TYPE, DIM> out,
   }
 
   const void* in_ptr{nullptr};
-  if (in.accessor.is_dense_row_major(in_rect)) {
+  if (in.is_dense_row_major(in_rect)) {
     in_ptr = in.ptr(in_rect.lo);
   } else {
     auto buffer = create_buffer<INPUT_TYPE, DIM>(fft_size_in, Memory::Kind::GPU_FB_MEM);
@@ -358,7 +358,7 @@ struct FFTImplBody<VariantKind::GPU, FFT_TYPE, CODE_OUT, CODE_IN, DIM> {
                            bool operate_over_axes) const
   {
     auto stream = context.get_task_stream();
-    assert(out.accessor.is_dense_row_major(out_rect));
+    assert(out.is_dense_row_major(out_rect));
     // FFTs are computed as 1D over different axes. Slower than performing the full FFT in a single
     // step.
     if (operate_over_axes || DIM > 3) {
