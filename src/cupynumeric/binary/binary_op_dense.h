@@ -17,6 +17,7 @@
 #pragma once
 
 #include "cupynumeric/binary/binary_op.h"
+#include "cupynumeric/utilities/force_instantiation.h"
 
 #include <cuda_runtime.h>
 
@@ -76,11 +77,12 @@ struct BinaryDenseOpReferencer {
   template <BinaryOpCode OP_CODE>
   void operator()() const
   {
-    // Mirror binary_op_template.inl's double_dispatch so we enumerate exactly
-    // the (type, dim) set the task can reach. The runtime dim/code arguments are
-    // irrelevant: the dispatch switch instantiates every case at compile time.
+    // Mirror binary_op_template.inl's double_dispatch so we enumerate exactly the
+    // (type, dim) set the task can reach. The dim is pinned to 1 (dense_case does
+    // not depend on it), but the type selector is laundered through opaque() so
+    // the switch cannot fold to a single case and drop the other types.
     legate::double_dispatch(
-      1, legate::Type::Code::BOOL, BinaryDenseTypeReferencer<Referencer, OP_CODE>{});
+      1, opaque(legate::Type::Code::BOOL), BinaryDenseTypeReferencer<Referencer, OP_CODE>{});
   }
 };
 
@@ -92,7 +94,10 @@ struct BinaryDenseOpReferencer {
 template <typename Referencer>
 void reference_binary_dense_instantiations()
 {
-  op_dispatch(BinaryOpCode::ADD, detail::BinaryDenseOpReferencer<Referencer>{});
+  // opaque() keeps the op_dispatch switch from folding to the ADD case, so every
+  // op's instantiations are emitted; BinaryDenseOpReferencer does the same for the
+  // per-type switch.
+  op_dispatch(detail::opaque(BinaryOpCode::ADD), detail::BinaryDenseOpReferencer<Referencer>{});
 }
 
 }  // namespace cupynumeric

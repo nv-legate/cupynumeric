@@ -40,7 +40,7 @@ struct DenseRhs2ScalarReferencer {
   template <typename FUNC, typename LHS, typename RHS1, typename RHS2>
   static void reference()
   {
-    static_cast<void>(&dense_rhs2_scalar_case<FUNC, LHS, RHS1, RHS2>);
+    detail::force_instantiation(&dense_rhs2_scalar_case<FUNC, LHS, RHS1, RHS2>);
   }
 };
 

@@ -33,7 +33,11 @@ void dense_case(size_t volume, FUNC func, RES* out, const ARG* in, cudaStream_t 
 // specialization convert.cu references.
 void reference_convert_dense_case_instantiations()
 {
-  legate::type_dispatch(legate::Type::Code::BOOL, detail::ConvertDenseSrcReferencer{});
+  // opaque() keeps the type_dispatch switch from folding to the BOOL case, so
+  // every source type's instantiations are emitted; the nested referencers do the
+  // same for the per-nan-op and per-destination-type switches.
+  legate::type_dispatch(detail::opaque(legate::Type::Code::BOOL),
+                        detail::ConvertDenseSrcReferencer{});
 }
 
 }  // namespace cupynumeric

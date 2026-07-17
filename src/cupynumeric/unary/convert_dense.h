@@ -17,6 +17,7 @@
 #pragma once
 
 #include "cupynumeric/unary/convert.h"
+#include "cupynumeric/utilities/force_instantiation.h"
 
 #include <cuda_runtime.h>
 
@@ -37,9 +38,9 @@ namespace detail {
 
 // Walks the same (src, nan-op, dst) space as convert_template.inl and ODR-uses
 // the dense_case specialization for every valid combination, so the owning
-// translation unit emits its definition. The runtime dim/code arguments passed
-// to the dispatchers are irrelevant: the dispatch switches instantiate every
-// case at compile time.
+// translation unit emits its definition. Each dispatch selector is laundered
+// through opaque() so its switch cannot fold to a single case and drop the other
+// combinations.
 template <ConvertCode NAN_OP, legate::Type::Code SRC_TYPE>
 struct ConvertDenseDstReferencer {
   template <legate::Type::Code DST_TYPE, int DIM, std::enable_if_t<SRC_TYPE != DST_TYPE>* = nullptr>
@@ -48,7 +49,7 @@ struct ConvertDenseDstReferencer {
     using OP  = ConvertOp<NAN_OP, DST_TYPE, SRC_TYPE>;
     using SRC = legate::type_of<SRC_TYPE>;
     using DST = legate::type_of<DST_TYPE>;
-    static_cast<void>(&dense_case<OP, SRC, DST>);
+    force_instantiation(&dense_case<OP, SRC, DST>);
   }
 
   template <legate::Type::Code DST_TYPE, int DIM, std::enable_if_t<SRC_TYPE == DST_TYPE>* = nullptr>
@@ -66,7 +67,7 @@ struct ConvertDenseNanReferencer {
   void operator()() const
   {
     legate::double_dispatch(
-      1, legate::Type::Code::BOOL, ConvertDenseDstReferencer<NAN_OP, SRC_TYPE>{});
+      1, opaque(legate::Type::Code::BOOL), ConvertDenseDstReferencer<NAN_OP, SRC_TYPE>{});
   }
 
   template <ConvertCode NAN_OP,
@@ -82,7 +83,7 @@ struct ConvertDenseSrcReferencer {
   template <legate::Type::Code SRC_TYPE>
   void operator()() const
   {
-    op_dispatch(ConvertCode::NOOP, ConvertDenseNanReferencer<SRC_TYPE>{});
+    op_dispatch(opaque(ConvertCode::NOOP), ConvertDenseNanReferencer<SRC_TYPE>{});
   }
 };
 

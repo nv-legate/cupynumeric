@@ -17,6 +17,7 @@
 #pragma once
 
 #include "cupynumeric/unary/unary_op.h"
+#include "cupynumeric/utilities/force_instantiation.h"
 
 #include <cuda_runtime.h>
 
@@ -48,7 +49,7 @@ struct UnaryDenseTypeReferencer {
     using OP  = UnaryOp<OP_CODE, CODE>;
     using ARG = typename OP::T;
     using RES = std::result_of_t<OP(ARG)>;
-    static_cast<void>(&dense_case<OP, ARG, RES>);
+    force_instantiation(&dense_case<OP, ARG, RES>);
   }
 
   template <legate::Type::Code CODE,
@@ -64,9 +65,11 @@ struct UnaryDenseOpReferencer {
   void operator()() const
   {
     // Mirror unary_op_template.inl's double_dispatch so we enumerate exactly the
-    // (type, dim) set the task can reach. The runtime dim/code arguments are
-    // irrelevant: the dispatch switch instantiates every case at compile time.
-    legate::double_dispatch(1, legate::Type::Code::BOOL, UnaryDenseTypeReferencer<OP_CODE>{});
+    // (type, dim) set the task can reach. The dim is pinned to 1 (dense_case does
+    // not depend on it), but the type selector is laundered through opaque() so the
+    // switch cannot fold to a single case and drop the other types.
+    legate::double_dispatch(
+      1, opaque(legate::Type::Code::BOOL), UnaryDenseTypeReferencer<OP_CODE>{});
   }
 };
 

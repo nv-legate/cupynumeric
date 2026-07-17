@@ -43,7 +43,7 @@ struct DenseCaseReferencer {
   template <typename FUNC, typename LHS, typename RHS1, typename RHS2>
   static void reference()
   {
-    static_cast<void>(&dense_case<FUNC, LHS, RHS1, RHS2>);
+    detail::force_instantiation(&dense_case<FUNC, LHS, RHS1, RHS2>);
   }
 };
 

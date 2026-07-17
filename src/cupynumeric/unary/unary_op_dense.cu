@@ -33,7 +33,10 @@ void dense_case(size_t volume, FUNC func, RES* out, const ARG* in, cudaStream_t 
 // specialization unary_op.cu references.
 void reference_unary_dense_case_instantiations()
 {
-  op_dispatch(UnaryOpCode::ABSOLUTE, detail::UnaryDenseOpReferencer{});
+  // opaque() keeps the op_dispatch switch from folding to the ABSOLUTE case, so
+  // every op's instantiations are emitted; UnaryDenseOpReferencer does the same
+  // for the per-type switch.
+  op_dispatch(detail::opaque(UnaryOpCode::ABSOLUTE), detail::UnaryDenseOpReferencer{});
 }
 
 }  // namespace cupynumeric
