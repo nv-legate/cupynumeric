@@ -31,7 +31,7 @@ struct EyeImplBody<VariantKind::CPU, VAL> {
                   const coord_t distance) const
   {
     for (coord_t idx = 0; idx < distance; idx++) {
-      out[start[0] + idx][start[1] + idx] = VAL{1};
+      out[Point<2>(start[0] + idx, start[1] + idx)] = VAL{1};
     }
   }
 };

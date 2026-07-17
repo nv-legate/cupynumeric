@@ -131,7 +131,7 @@ struct StoreView {
     pitches.flatten(rect);
     lo = rect.lo;
 #if !LEGATE_DEFINED(LEGATE_BOUNDS_CHECKS)
-    dense_ptr = !rect.empty() && acc.accessor.is_dense_row_major(rect) ? acc.ptr(rect) : nullptr;
+    dense_ptr = !rect.empty() && acc.is_dense_row_major(rect) ? acc.ptr(rect) : nullptr;
 #endif
   }
 

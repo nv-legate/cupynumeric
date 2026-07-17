@@ -28,7 +28,7 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   if (offset >= max) {
     return;
   }
-  out[start[0] + offset][start[1] + offset] = 1;
+  out[Point<2>(start[0] + offset, start[1] + offset)] = 1;
 }
 
 template <typename VAL>

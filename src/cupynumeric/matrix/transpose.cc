@@ -44,7 +44,7 @@ struct TransposeImplBody<VariantKind::CPU, CODE> {
         const auto max_j2 = ((j1 + BF) <= rect.hi[1]) ? j1 + BF : rect.hi[1];
         for (auto i2 = i1; i2 <= max_i2; i2++) {
           for (auto j2 = j1; j2 <= max_j2; j2++) {
-            out[i2][j2] = in[i2][j2];
+            out[Point<2>(i2, j2)] = in[Point<2>(i2, j2)];
           }
         }
       }

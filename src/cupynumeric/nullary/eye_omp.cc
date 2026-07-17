@@ -32,7 +32,7 @@ struct EyeImplBody<VariantKind::OMP, VAL> {
   {
 #pragma omp parallel for
     for (coord_t idx = 0; idx < distance; idx++) {
-      out[start[0] + idx][start[1] + idx] = VAL{1};
+      out[Point<2>(start[0] + idx, start[1] + idx)] = VAL{1};
     }
   }
 };

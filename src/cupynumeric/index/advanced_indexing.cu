@@ -84,7 +84,7 @@ uint64_t* calculate_offsets(cudaStream_t stream,
 {
   const auto& in_lo    = rect.lo;
   auto buffer          = create_buffer<uint64_t, 1>(volume, legate::Memory::Kind::GPU_FB_MEM);
-  uint64_t* buffer_ptr = buffer.ptr(Rect<1>{Point<1>{0}, Point<1>{volume}});
+  uint64_t* buffer_ptr = buffer.ptr(Point<1>{0});
 
   // perform an inclusive scan to compute indices of elements to copy to output
   auto alloc   = ThrustAllocator(legate::Memory::Kind::GPU_FB_MEM);
