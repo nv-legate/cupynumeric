@@ -4925,7 +4925,6 @@ class DeferredArray:
         args: tuple[Scalar, ...],
     ) -> None:
         lhs = self.base
-        assert lhs.has_scalar_storage
 
         if broadcast is not None:
             rhs1 = rhs1._broadcast(broadcast)
