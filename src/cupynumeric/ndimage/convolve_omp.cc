@@ -31,12 +31,12 @@ struct NdimageConvolveImplBody<VariantKind::OMP, VAL, DIM, BATCHED> {
   void operator()(AccessorWO<VAL, DIM>,
                   AccessorRO<VAL, DIM>,
                   AccessorRO<VAL, DIM>,
-                  const Rect<DIM>&,
-                  const Rect<DIM>&,
-                  const Rect<DIM>&,
+                  const NDRect<DIM>&,
+                  const NDRect<DIM>&,
+                  const NDRect<DIM>&,
                   CuPyNumericNdimageConvolveMode,
                   VAL,
-                  Point<DIM>) const
+                  NDPoint<DIM>) const
   {
     throw legate::TaskException(NdimageConvolveTask::ERROR_MESSAGE);
   }

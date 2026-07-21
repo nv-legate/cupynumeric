@@ -29,9 +29,9 @@ using namespace legate;
 template <typename VAL, int DIM>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   pad_constant_kernel(AccessorRW<VAL, DIM> output,
-                      const Point<DIM> center_lo,
-                      const Point<DIM> center_hi,
-                      const Point<DIM> output_lo,
+                      const NDPoint<DIM> center_lo,
+                      const NDPoint<DIM> center_hi,
+                      const NDPoint<DIM> output_lo,
                       const Pitches<DIM - 1> pitches,
                       const size_t volume,
                       const AccessorRO<VAL, 1> const_acc,
@@ -97,9 +97,9 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
 template <typename VAL, int DIM>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   pad_edge_kernel(AccessorRW<VAL, DIM> output,
-                  const Point<DIM> center_lo,
-                  const Point<DIM> center_hi,
-                  const Point<DIM> output_lo,
+                  const NDPoint<DIM> center_lo,
+                  const NDPoint<DIM> center_hi,
+                  const NDPoint<DIM> output_lo,
                   const Pitches<DIM - 1> pitches,
                   const size_t volume)
 {
@@ -121,7 +121,7 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
 
   if (!in_center) {
     // Map to nearest edge of center
-    Point<DIM> edge_p = out_p;
+    NDPoint<DIM> edge_p = out_p;
     for (int d = 0; d < DIM; ++d) {
       if (edge_p[d] < center_lo[d]) {
         edge_p[d] = center_lo[d];
@@ -148,10 +148,10 @@ struct PadImplBody<VariantKind::GPU, CODE, DIM> {
                   int64_t constant_rows,
                   int64_t constant_cols,
                   const AccessorRO<VAL, 1>& const_acc,
-                  const Rect<DIM>& output_rect) const
+                  const NDRect<DIM>& output_rect) const
   {
     (void)mode;
-    Point<DIM> center_lo_global, center_hi_global;
+    NDPoint<DIM> center_lo_global, center_hi_global;
     for (int i = 0; i < DIM; ++i) {
       center_lo_global[i] = static_cast<legate::coord_t>(pad_width[i].first);
       center_hi_global[i] = center_lo_global[i] + static_cast<legate::coord_t>(inner_shape[i]) - 1;
@@ -181,10 +181,10 @@ struct PadImplBody<VariantKind::GPU, CODE, DIM> {
                   PadMode mode,
                   Span<const std::pair<int64_t, int64_t>> pad_width,
                   Span<const int64_t> inner_shape,
-                  const Rect<DIM>& output_rect) const
+                  const NDRect<DIM>& output_rect) const
   {
     // Calculate center region in GLOBAL coordinates and intersect with tile
-    Point<DIM> center_lo, center_hi;
+    NDPoint<DIM> center_lo, center_hi;
     for (int i = 0; i < DIM; ++i) {
       const legate::coord_t center_lo_global = static_cast<legate::coord_t>(pad_width[i].first);
       const legate::coord_t center_hi_global =

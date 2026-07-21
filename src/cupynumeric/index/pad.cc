@@ -38,10 +38,10 @@ struct PadImplBody<VariantKind::CPU, CODE, DIM> {
                   int64_t constant_rows,
                   int64_t constant_cols,
                   const AccessorRO<VAL, 1>& const_acc,
-                  const Rect<DIM>& output_rect) const
+                  const NDRect<DIM>& output_rect) const
   {
     (void)mode;
-    Point<DIM> center_lo_global, center_hi_global;
+    NDPoint<DIM> center_lo_global, center_hi_global;
     detail::compute_center_bounds<DIM>(pad_width, inner_shape, center_lo_global, center_hi_global);
 
     const int64_t rows = constant_rows;
@@ -62,12 +62,12 @@ struct PadImplBody<VariantKind::CPU, CODE, DIM> {
                   PadMode mode,
                   Span<const std::pair<int64_t, int64_t>> pad_width,
                   Span<const int64_t> inner_shape,
-                  const Rect<DIM>& output_rect) const
+                  const NDRect<DIM>& output_rect) const
   {
     // Calculate center region in GLOBAL coordinates and intersect with tile
-    Point<DIM> center_lo_global, center_hi_global;
+    NDPoint<DIM> center_lo_global, center_hi_global;
     detail::compute_center_bounds<DIM>(pad_width, inner_shape, center_lo_global, center_hi_global);
-    Point<DIM> center_lo_tile, center_hi_tile;
+    NDPoint<DIM> center_lo_tile, center_hi_tile;
     const bool has_center = detail::intersect_center_with_tile<DIM>(
       center_lo_global, center_hi_global, output_rect, center_lo_tile, center_hi_tile);
 

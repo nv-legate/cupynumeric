@@ -72,9 +72,9 @@ static cudaMemcpyKind dense_copy_kind(mapping::StoreTarget out, mapping::StoreTa
   return cudaMemcpyDefault;
 }
 
-template <typename Function, typename ReadAcc, typename WriteAcc, typename Pitches, typename Rect>
-static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
-  generic_kernel(size_t volume, Function func, WriteAcc out, ReadAcc in, Pitches pitches, Rect rect)
+template <typename Function, typename ReadAcc, typename WriteAcc, typename Pitches, typename NDRect>
+static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM) generic_kernel(
+  size_t volume, Function func, WriteAcc out, ReadAcc in, Pitches pitches, NDRect rect)
 {
   const size_t idx = global_tid_1d();
   if (idx >= volume) {
@@ -101,7 +101,7 @@ static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
                       AccessorWO<VAL, DIM> out,
                       AccessorRO<VAL, DIM> in,
                       Pitches<DIM - 1> pitches,
-                      Rect<DIM> rect)
+                      NDRect<DIM> rect)
 {
   const size_t idx = global_tid_1d();
   if (idx >= volume) {
@@ -124,7 +124,7 @@ struct UnaryOpImplBody<VariantKind::GPU, OP_CODE, CODE, DIM> {
                   AccessorWO<RES, DIM> out,
                   AccessorRO<ARG, DIM> in,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   bool dense,
                   mapping::StoreTarget out_target,
                   mapping::StoreTarget in_target) const
@@ -167,7 +167,7 @@ struct PointCopyImplBody<VariantKind::GPU, VAL, DIM> {
   void operator()(AccessorWO<VAL, DIM> out,
                   AccessorRO<VAL, DIM> in,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   bool dense,
                   mapping::StoreTarget out_target,
                   mapping::StoreTarget in_target) const
@@ -212,7 +212,7 @@ template <typename Function,
           typename RHS1Acc,
           typename RHS2Acc,
           typename Pitches,
-          typename Rect>
+          typename NDRect>
 static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   generic_kernel_multiout(size_t volume,
                           Function func,
@@ -220,7 +220,7 @@ static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
                           RHS1Acc rhs1,
                           RHS2Acc rhs2,
                           Pitches pitches,
-                          Rect rect)
+                          NDRect rect)
 {
   const size_t idx = global_tid_1d();
   if (idx >= volume) {
@@ -245,7 +245,7 @@ struct MultiOutUnaryOpImplBody<VariantKind::GPU, OP_CODE, CODE, DIM> {
                   AccessorRO<RHS1, DIM> rhs1,
                   AccessorWO<RHS2, DIM> rhs2,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   bool dense) const
   {
     const size_t volume = rect.volume();

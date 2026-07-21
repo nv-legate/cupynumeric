@@ -100,7 +100,7 @@ struct ScanLocalImplBody<VariantKind::GPU, OP_CODE, CODE, DIM> {
                   const AccessorRO<VAL, DIM>& in,
                   legate::PhysicalStore& sum_vals,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect) const
+                  const NDRect<DIM>& rect) const
   {
     auto outptr = out.ptr(rect.lo);
     auto inptr  = in.ptr(rect.lo);
@@ -110,13 +110,13 @@ struct ScanLocalImplBody<VariantKind::GPU, OP_CODE, CODE, DIM> {
 
     auto stream = context.get_task_stream();
 
-    Point<DIM> extents = rect.hi - rect.lo + Point<DIM>::ones();
-    extents[DIM - 1]   = 1;  // one element along scan axis
+    NDPoint<DIM> extents = rect.hi - rect.lo + NDPoint<DIM>::ones();
+    extents[DIM - 1]     = 1;  // one element along scan axis
 
     scan_impl(func, volume, outptr, inptr, stride, stream);
 
     auto sum_valsptr =
-      sum_vals.create_output_buffer<VAL, DIM>(extents, true).ptr(Point<DIM>::zeroes());
+      sum_vals.create_output_buffer<VAL, DIM>(extents, true).ptr(NDPoint<DIM>::zeroes());
 
     copy_boundary_values(volume, sum_valsptr, outptr, stride, stream);
 
@@ -144,7 +144,7 @@ struct ScanLocalNanImplBody<VariantKind::GPU, OP_CODE, CODE, DIM> {
                   const AccessorRO<VAL, DIM>& in,
                   legate::PhysicalStore& sum_vals,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect) const
+                  const NDRect<DIM>& rect) const
   {
     auto outptr = out.ptr(rect.lo);
     auto inptr  = in.ptr(rect.lo);
@@ -154,11 +154,11 @@ struct ScanLocalNanImplBody<VariantKind::GPU, OP_CODE, CODE, DIM> {
 
     auto stream = context.get_task_stream();
 
-    Point<DIM> extents = rect.hi - rect.lo + Point<DIM>::ones();
-    extents[DIM - 1]   = 1;  // one element along scan axis
+    NDPoint<DIM> extents = rect.hi - rect.lo + NDPoint<DIM>::ones();
+    extents[DIM - 1]     = 1;  // one element along scan axis
 
     auto sum_valsptr =
-      sum_vals.create_output_buffer<VAL, DIM>(extents, true).ptr(Point<DIM>::zeroes());
+      sum_vals.create_output_buffer<VAL, DIM>(extents, true).ptr(NDPoint<DIM>::zeroes());
 
     nan_scan_impl(func, volume, outptr, inptr, stride, stream, convert_nan_func{});
 

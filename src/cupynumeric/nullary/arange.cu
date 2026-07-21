@@ -39,7 +39,7 @@ struct ArangeImplBody<VariantKind::GPU, VAL> {
   explicit ArangeImplBody(TaskContext context) : context(context) {}
 
   void operator()(const AccessorWO<VAL, 1>& out,
-                  const Rect<1>& rect,
+                  const NDRect<1>& rect,
                   const VAL start,
                   const VAL step) const
   {

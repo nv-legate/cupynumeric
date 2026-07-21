@@ -31,7 +31,7 @@ struct NdimageFourierGaussianImplBody<VariantKind::OMP, VAL, DIM> {
 
   void operator()(AccessorWO<VAL, DIM> output,
                   AccessorRO<VAL, DIM> input,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   const NdimageFourierGaussianParams params) const
   {
     Pitches<DIM - 1> pitches;
@@ -39,9 +39,9 @@ struct NdimageFourierGaussianImplBody<VariantKind::OMP, VAL, DIM> {
 
 #pragma omp parallel for schedule(static)
     for (size_t idx = 0; idx < volume; ++idx) {
-      const Point<DIM> p  = pitches.unflatten(idx, rect.lo);
-      const double factor = fourier_gaussian_factor<DIM>(p, rect, params);
-      output[p]           = input[p] * static_cast<VAL>(factor);
+      const NDPoint<DIM> p = pitches.unflatten(idx, rect.lo);
+      const double factor  = fourier_gaussian_factor<DIM>(p, rect, params);
+      output[p]            = input[p] * static_cast<VAL>(factor);
     }
   }
 };

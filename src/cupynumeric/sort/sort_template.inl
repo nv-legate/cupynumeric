@@ -27,7 +27,7 @@ using namespace legate;
 template <VariantKind KIND, Type::Code CODE, int32_t DIM>
 struct SortImplBody;
 
-static int get_rank(Domain domain, DomainPoint index_point)
+static int get_rank(Rect domain, Point index_point)
 {
   int domain_index = 0;
   auto hi          = domain.hi();

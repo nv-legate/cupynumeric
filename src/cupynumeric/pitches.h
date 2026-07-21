@@ -26,7 +26,7 @@ template <int DIM, bool C_ORDER = true>
 class Pitches {
  public:
   __CUDA_HD__
-  inline size_t flatten(const legate::Rect<DIM + 1>& rect)
+  inline size_t flatten(const legate::NDRect<DIM + 1>& rect)
   {
     size_t pitch  = 1;
     size_t volume = 1;
@@ -45,9 +45,9 @@ class Pitches {
     return volume;
   }
   __CUDA_HD__
-  inline legate::Point<DIM + 1> unflatten(size_t index, const legate::Point<DIM + 1>& lo) const
+  inline legate::NDPoint<DIM + 1> unflatten(size_t index, const legate::NDPoint<DIM + 1>& lo) const
   {
-    legate::Point<DIM + 1> point = lo;
+    legate::NDPoint<DIM + 1> point = lo;
     for (int d = 0; d < DIM; d++) {
       point[d] += index / pitches[d];
       index = index % pitches[d];
@@ -56,10 +56,10 @@ class Pitches {
     return point;
   }
 
-  // Convert a Point<DIM+1> back into its row-major flat index relative to lo.
+  // Convert a NDPoint<DIM+1> back into its row-major flat index relative to lo.
   __CUDA_HD__
-  inline size_t flatten_point(const legate::Point<DIM + 1>& point,
-                              const legate::Point<DIM + 1>& lo) const
+  inline size_t flatten_point(const legate::NDPoint<DIM + 1>& point,
+                              const legate::NDPoint<DIM + 1>& lo) const
   {
     size_t index = static_cast<size_t>(point[DIM] - lo[DIM]);
     for (int d = 0; d < DIM; ++d) {
@@ -76,7 +76,7 @@ template <int DIM>
 class Pitches<DIM, false /*C_ORDER*/> {
  public:
   __CUDA_HD__
-  inline size_t flatten(const legate::Rect<DIM + 1>& rect)
+  inline size_t flatten(const legate::NDRect<DIM + 1>& rect)
   {
     size_t pitch  = 1;
     size_t volume = 1;
@@ -95,9 +95,9 @@ class Pitches<DIM, false /*C_ORDER*/> {
     return volume;
   }
   __CUDA_HD__
-  inline legate::Point<DIM + 1> unflatten(size_t index, const legate::Point<DIM + 1>& lo) const
+  inline legate::NDPoint<DIM + 1> unflatten(size_t index, const legate::NDPoint<DIM + 1>& lo) const
   {
-    legate::Point<DIM + 1> point = lo;
+    legate::NDPoint<DIM + 1> point = lo;
     for (int d = DIM - 1; d >= 0; --d) {
       point[d + 1] += index / pitches[d];
       index = index % pitches[d];
@@ -106,10 +106,10 @@ class Pitches<DIM, false /*C_ORDER*/> {
     return point;
   }
 
-  // Convert a Point<DIM+1> back into its column-major flat index relative to lo.
+  // Convert a NDPoint<DIM+1> back into its column-major flat index relative to lo.
   __CUDA_HD__
-  inline size_t flatten_point(const legate::Point<DIM + 1>& point,
-                              const legate::Point<DIM + 1>& lo) const
+  inline size_t flatten_point(const legate::NDPoint<DIM + 1>& point,
+                              const legate::NDPoint<DIM + 1>& lo) const
   {
     size_t index = static_cast<size_t>(point[0] - lo[0]);
     for (int d = 0; d < DIM; ++d) {
@@ -127,7 +127,7 @@ template <bool C_ORDER>
 class Pitches<0, C_ORDER> {
  public:
   __CUDA_HD__
-  inline size_t flatten(const legate::Rect<1>& rect)
+  inline size_t flatten(const legate::NDRect<1>& rect)
   {
     if (rect.lo[0] > rect.hi[0]) {
       return 0;
@@ -136,16 +136,16 @@ class Pitches<0, C_ORDER> {
     }
   }
   __CUDA_HD__
-  inline legate::Point<1> unflatten(size_t index, const legate::Point<1>& lo) const
+  inline legate::NDPoint<1> unflatten(size_t index, const legate::NDPoint<1>& lo) const
   {
-    legate::Point<1> point = lo;
+    legate::NDPoint<1> point = lo;
     point[0] += index;
     return point;
   }
 
-  // Convert a Point<1> back into its flat index relative to lo.
+  // Convert a NDPoint<1> back into its flat index relative to lo.
   __CUDA_HD__
-  inline size_t flatten_point(const legate::Point<1>& point, const legate::Point<1>& lo) const
+  inline size_t flatten_point(const legate::NDPoint<1>& point, const legate::NDPoint<1>& lo) const
   {
     return static_cast<size_t>(point[0] - lo[0]);
   }

@@ -30,8 +30,8 @@ struct BincountImplBody<VariantKind::CPU, CODE> {
 
   void operator()(AccessorRD<SumReduction<int64_t>, true, 1> lhs,
                   const AccessorRO<VAL, 1>& rhs,
-                  const Rect<1>& rect,
-                  const Rect<1>& lhs_rect) const
+                  const NDRect<1>& rect,
+                  const NDRect<1>& lhs_rect) const
   {
     for (int64_t idx = rect.lo[0]; idx <= rect.hi[0]; ++idx) {
       auto value = rhs[idx];
@@ -43,8 +43,8 @@ struct BincountImplBody<VariantKind::CPU, CODE> {
   void operator()(AccessorRD<SumReduction<double>, true, 1> lhs,
                   const AccessorRO<VAL, 1>& rhs,
                   const AccessorRO<double, 1>& weights,
-                  const Rect<1>& rect,
-                  const Rect<1>& lhs_rect) const
+                  const NDRect<1>& rect,
+                  const NDRect<1>& lhs_rect) const
   {
     for (int64_t idx = rect.lo[0]; idx <= rect.hi[0]; ++idx) {
       auto value = rhs[idx];

@@ -27,7 +27,7 @@ template <typename Function,
           typename ReadAcc1,
           typename ReadAcc2,
           typename Pitches,
-          typename Rect>
+          typename NDRect>
 static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   generic_kernel(size_t volume,
                  Function func,
@@ -35,7 +35,7 @@ static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
                  ReadAcc1 in1,
                  ReadAcc2 in2,
                  Pitches pitches,
-                 Rect rect)
+                 NDRect rect)
 {
   const size_t idx = global_tid_1d();
   if (idx >= volume) {
@@ -60,7 +60,7 @@ struct BinaryOpImplBody<VariantKind::GPU, OP_CODE, CODE, DIM> {
                   AccessorRO<RHS1, DIM> in1,
                   AccessorRO<RHS2, DIM> in2,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   bool dense,
                   bool dense_rhs1_scalar,
                   bool dense_rhs2_scalar) const

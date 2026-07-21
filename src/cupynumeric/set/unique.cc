@@ -32,11 +32,11 @@ struct UniqueImplBody<VariantKind::CPU, CODE, DIM> {
   void operator()(legate::PhysicalStore& output,
                   const AccessorRO<VAL, DIM>& in,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   const size_t volume,
                   const std::vector<comm::Communicator>& comms,
-                  const DomainPoint& point,
-                  const Domain& launch_domain)
+                  const Point& point,
+                  const Rect& launch_domain)
   {
     std::set<VAL> dedup_set;
 

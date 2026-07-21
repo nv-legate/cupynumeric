@@ -89,7 +89,7 @@ struct ContractImpl {
     std::vector<int64_t> lhs_shape;
     std::vector<int64_t> lhs_strides;
     std::vector<int32_t> lhs_modes;
-    Rect<DIM> lhs_bloated_shape = args.lhs.shape<DIM>();
+    NDRect<DIM> lhs_bloated_shape = args.lhs.shape<DIM>();
     size_t lhs_bloated_strides[DIM];
     AccessorRD<SumReduction<T>, true, DIM> lhs_acc =
       args.lhs.reduce_accessor<SumReduction<T>, true, DIM>(lhs_bloated_shape);
@@ -106,7 +106,7 @@ struct ContractImpl {
     std::vector<int64_t> rhs1_shape;
     std::vector<int64_t> rhs1_strides;
     std::vector<int32_t> rhs1_modes;
-    Rect<DIM> rhs1_bloated_shape = args.rhs1.shape<DIM>();
+    NDRect<DIM> rhs1_bloated_shape = args.rhs1.shape<DIM>();
     size_t rhs1_bloated_strides[DIM];
     AccessorRO<T, DIM> rhs1_acc = args.rhs1.read_accessor<T, DIM>(rhs1_bloated_shape);
     const T* rhs1_data          = rhs1_acc.ptr(rhs1_bloated_shape, rhs1_bloated_strides);
@@ -122,7 +122,7 @@ struct ContractImpl {
     std::vector<int64_t> rhs2_shape;
     std::vector<int64_t> rhs2_strides;
     std::vector<int32_t> rhs2_modes;
-    Rect<DIM> rhs2_bloated_shape = args.rhs2.shape<DIM>();
+    NDRect<DIM> rhs2_bloated_shape = args.rhs2.shape<DIM>();
     size_t rhs2_bloated_strides[DIM];
     AccessorRO<T, DIM> rhs2_acc = args.rhs2.read_accessor<T, DIM>(rhs2_bloated_shape);
     const T* rhs2_data          = rhs2_acc.ptr(rhs2_bloated_shape, rhs2_bloated_strides);
@@ -139,7 +139,7 @@ struct ContractImpl {
     // we are operating on. Each array on its own will not have accurate bounds information for all
     // dimensions. Specifically, it will not know the tile bounds on any dimensions it has been
     // promoted on. However, each dimension should be actually present on at least one array.
-    Rect<DIM> bloated_shape =
+    NDRect<DIM> bloated_shape =
       lhs_bloated_shape.intersection(rhs1_bloated_shape).intersection(rhs2_bloated_shape);
     // cuTensor will not work correctly with empty domains, so check this here
     if (bloated_shape.empty()) {

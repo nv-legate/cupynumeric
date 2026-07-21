@@ -37,7 +37,7 @@ struct AdvancedIndexingImplBody<VariantKind::OMP, CODE, IN_DIM, OUT_DIM, OUT_TYP
   size_t compute_output_offsets(ThreadLocalStorage<int64_t>& offsets,
                                 const AccessorRO<bool, IN_DIM>& index,
                                 const Pitches<IN_DIM - 1>& pitches,
-                                const Rect<IN_DIM>& rect,
+                                const NDRect<IN_DIM>& rect,
                                 const size_t volume,
                                 const size_t skip_size,
                                 const size_t max_threads) const
@@ -72,7 +72,7 @@ struct AdvancedIndexingImplBody<VariantKind::OMP, CODE, IN_DIM, OUT_DIM, OUT_TYP
                   const AccessorRO<VAL, IN_DIM>& input,
                   const AccessorRO<bool, IN_DIM>& index,
                   const Pitches<IN_DIM - 1>& input_pitches,
-                  const Rect<IN_DIM>& input_rect,
+                  const NDRect<IN_DIM>& input_rect,
                   const size_t input_volume,
                   const size_t skip_size) const
   {
@@ -82,7 +82,7 @@ struct AdvancedIndexingImplBody<VariantKind::OMP, CODE, IN_DIM, OUT_DIM, OUT_TYP
       offsets, index, input_pitches, input_rect, input_volume, skip_size, max_threads);
 
     // calculating the shape of the output region for this sub-task
-    Point<OUT_DIM> extents;
+    NDPoint<OUT_DIM> extents;
 
     extents[0] = size;
     for (int32_t i = 1; i < OUT_DIM; i++) {
@@ -107,7 +107,7 @@ struct AdvancedIndexingImplBody<VariantKind::OMP, CODE, IN_DIM, OUT_DIM, OUT_TYP
           continue;
         }
 
-        Point<OUT_DIM> out_p;
+        NDPoint<OUT_DIM> out_p;
 
         out_p[0] = out_idx;
         for (int32_t i = 1; i < OUT_DIM; i++) {

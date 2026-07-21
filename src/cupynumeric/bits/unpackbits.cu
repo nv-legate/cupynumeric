@@ -23,14 +23,18 @@ namespace cupynumeric {
 
 using namespace legate;
 
-template <typename UnpackOP, typename WriteAcc, typename ReadAcc, typename Pitches, typename Point>
+template <typename UnpackOP,
+          typename WriteAcc,
+          typename ReadAcc,
+          typename Pitches,
+          typename NDPoint>
 static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   generic_kernel(size_t volume,
                  UnpackOP unpack,
                  WriteAcc out,
                  ReadAcc in,
                  Pitches in_pitches,
-                 Point in_lo,
+                 NDPoint in_lo,
                  uint32_t axis)
 {
   const size_t idx = global_tid_1d();
@@ -48,7 +52,7 @@ struct UnpackbitsImplBody<VariantKind::GPU, DIM, BITORDER> {
 
   void operator()(const AccessorWO<uint8_t, DIM>& out,
                   const AccessorRO<uint8_t, DIM>& in,
-                  const Rect<DIM>& in_rect,
+                  const NDRect<DIM>& in_rect,
                   const Pitches<DIM - 1>& in_pitches,
                   size_t in_volume,
                   uint32_t axis) const

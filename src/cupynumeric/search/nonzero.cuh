@@ -23,13 +23,13 @@ namespace cupynumeric {
 
 using namespace legate;
 
-template <typename Output, typename Pitches, typename Point, typename VAL, int32_t DIM>
+template <typename Output, typename Pitches, typename NDPoint, typename VAL, int32_t DIM>
 static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   count_nonzero_kernel(size_t volume,
                        Output out,
                        AccessorRO<VAL, DIM> in,
                        Pitches pitches,
-                       Point origin,
+                       NDPoint origin,
                        size_t iters,
                        Buffer<int64_t> offsets)
 {
@@ -55,7 +55,7 @@ static void exclusive_sum(int64_t* offsets, size_t volume, cudaStream_t stream)
 template <typename VAL, int32_t DIM>
 int64_t compute_offsets(const AccessorRO<VAL, DIM>& in,
                         const Pitches<DIM - 1>& pitches,
-                        const Rect<DIM>& rect,
+                        const NDRect<DIM>& rect,
                         const size_t volume,
                         Buffer<int64_t>& offsets,
                         cudaStream_t stream)

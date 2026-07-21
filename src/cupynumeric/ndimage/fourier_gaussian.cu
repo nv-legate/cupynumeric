@@ -30,13 +30,13 @@ using namespace legate;
 template <typename VAL, int DIM>
 static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   fourier_gaussian_kernel(VAL* output,
-                          const Point<DIM> output_strides,
+                          const NDPoint<DIM> output_strides,
                           const VAL* input,
-                          const Point<DIM> input_strides,
-                          const Rect<DIM> rect,
+                          const NDPoint<DIM> input_strides,
+                          const NDRect<DIM> rect,
                           const Pitches<DIM - 1> pitches,
                           const size_t volume,
-                          const Point<DIM> lo,
+                          const NDPoint<DIM> lo,
                           const NdimageFourierGaussianParams params)
 {
   const size_t idx = global_tid_1d();
@@ -45,7 +45,7 @@ static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
     return;
   }
 
-  const Point<DIM> p                            = pitches.unflatten(idx, lo);
+  const NDPoint<DIM> p                          = pitches.unflatten(idx, lo);
   const double factor                           = fourier_gaussian_factor<DIM>(p, rect, params);
   const VAL in                                  = *(input + (p - rect.lo).dot(input_strides));
   *(output + (p - rect.lo).dot(output_strides)) = in * static_cast<VAL>(factor);
@@ -59,13 +59,13 @@ struct NdimageFourierGaussianImplBody<VariantKind::GPU, VAL, DIM> {
 
   void operator()(AccessorWO<VAL, DIM> output,
                   AccessorRO<VAL, DIM> input,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   const NdimageFourierGaussianParams params) const
   {
-    Point<DIM> input_strides;
+    NDPoint<DIM> input_strides;
     const auto input_ptr = input.ptr(rect, input_strides);
 
-    Point<DIM> output_strides;
+    NDPoint<DIM> output_strides;
     const auto output_ptr = output.ptr(rect, output_strides);
 
     Pitches<DIM - 1> pitches;

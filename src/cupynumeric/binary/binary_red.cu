@@ -34,9 +34,9 @@ static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   }
 }
 
-template <typename Function, typename RES, typename ReadAcc, typename Pitches, typename Rect>
+template <typename Function, typename RES, typename ReadAcc, typename Pitches, typename NDRect>
 static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM) generic_kernel(
-  size_t volume, Function func, RES out, ReadAcc in1, ReadAcc in2, Pitches pitches, Rect rect)
+  size_t volume, Function func, RES out, ReadAcc in1, ReadAcc in2, Pitches pitches, NDRect rect)
 {
   const size_t idx = global_tid_1d();
   if (idx >= volume) {
@@ -68,7 +68,7 @@ struct BinaryRedImplBody<VariantKind::GPU, OP_CODE, CODE, DIM> {
                   AccessorRO<ARG, DIM> in1,
                   AccessorRO<ARG, DIM> in2,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   bool dense) const
   {
     size_t volume       = rect.volume();

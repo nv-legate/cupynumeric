@@ -29,15 +29,15 @@ struct ZipImplBody<VariantKind::CPU, DIM, N> {
   using VAL = int64_t;
 
   template <size_t... Is>
-  void operator()(const AccessorWO<Point<N>, DIM>& out,
+  void operator()(const AccessorWO<NDPoint<N>, DIM>& out,
                   const std::vector<AccessorRO<VAL, DIM>>& index_arrays,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   const Pitches<DIM - 1>& pitches,
                   bool dense,
                   bool check_bounds,
                   const int64_t key_dim,
                   const int64_t start_index,
-                  const DomainPoint& shape,
+                  const Point& shape,
                   std::index_sequence<Is...>) const
   {
     if (index_arrays.size() == N) {
@@ -46,7 +46,7 @@ struct ZipImplBody<VariantKind::CPU, DIM, N> {
         std::vector<const VAL*> indx_ptrs = {index_arrays[Is].ptr(rect)...};
         auto outptr                       = out.ptr(rect);
         for (size_t idx = 0; idx < volume; ++idx) {
-          Point<N> new_point;
+          NDPoint<N> new_point;
           for (size_t i = 0; i < N; i++) {
             new_point[i] = check_bounds ? compute_idx(indx_ptrs[i][idx], shape[i])
                                         : compute_idx_unchecked(indx_ptrs[i][idx], shape[i]);
@@ -56,7 +56,7 @@ struct ZipImplBody<VariantKind::CPU, DIM, N> {
       } else {
         for (size_t idx = 0; idx < volume; ++idx) {
           auto p = pitches.unflatten(idx, rect.lo);
-          Point<N> new_point;
+          NDPoint<N> new_point;
           for (size_t i = 0; i < N; i++) {
             new_point[i] = check_bounds ? compute_idx(index_arrays[i][p], shape[i])
                                         : compute_idx_unchecked(index_arrays[i][p], shape[i]);
@@ -71,7 +71,7 @@ struct ZipImplBody<VariantKind::CPU, DIM, N> {
       const size_t volume = rect.volume();
       for (size_t idx = 0; idx < volume; ++idx) {
         auto p = pitches.unflatten(idx, rect.lo);
-        Point<N> new_point;
+        NDPoint<N> new_point;
         for (int64_t i = 0; i < start_index; i++) {
           new_point[i] = p[i];
         }

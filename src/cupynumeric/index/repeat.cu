@@ -28,7 +28,7 @@ static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   count_repeat_kernel(const int64_t extent,
                       Output sum,
                       const AccessorRO<int64_t, DIM> repeats,
-                      const Point<DIM> origin,
+                      const NDPoint<DIM> origin,
                       const int32_t axis,
                       const size_t iters,
                       Buffer<int64_t> offsets)
@@ -54,7 +54,7 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
                 const AccessorRO<VAL, DIM> in,
                 int64_t repeats,
                 const int32_t axis,
-                const Point<DIM> out_lo,
+                const NDPoint<DIM> out_lo,
                 const Pitches<DIM - 1> pitches,
                 const size_t volume)
 {
@@ -75,7 +75,7 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
                 const AccessorRO<int64_t, DIM> repeats,
                 Buffer<int64_t> offsets,
                 const int32_t axis,
-                const Point<DIM> in_lo,
+                const NDPoint<DIM> in_lo,
                 const Pitches<DIM - 1> pitches,
                 const int volume)
 {
@@ -107,7 +107,7 @@ struct RepeatImplBody<VariantKind::GPU, CODE, DIM> {
                   const AccessorRO<VAL, DIM>& in,
                   const int64_t repeats,
                   const int32_t axis,
-                  const Rect<DIM>& in_rect) const
+                  const NDRect<DIM>& in_rect) const
   {
     auto out_rect = out_array.shape<DIM>();
     auto out      = out_array.write_accessor<VAL, DIM>(out_rect);
@@ -129,7 +129,7 @@ struct RepeatImplBody<VariantKind::GPU, CODE, DIM> {
                   const AccessorRO<VAL, DIM>& in,
                   const AccessorRO<int64_t, DIM>& repeats,
                   const int32_t axis,
-                  const Rect<DIM>& in_rect) const
+                  const NDRect<DIM>& in_rect) const
   {
     auto stream = context.get_task_stream();
 
@@ -138,7 +138,7 @@ struct RepeatImplBody<VariantKind::GPU, CODE, DIM> {
 
     // Compute offsets
     int64_t extent = in_rect.hi[axis] - in_rect.lo[axis] + 1;
-    auto offsets   = create_buffer<int64_t>(Point<1>(extent), legate::Memory::Kind::Z_COPY_MEM);
+    auto offsets   = create_buffer<int64_t>(NDPoint<1>(extent), legate::Memory::Kind::Z_COPY_MEM);
 
     DeviceScalarReductionBuffer<SumReduction<uint64_t>> sum(stream);
     const size_t blocks_count = (extent + THREADS_PER_BLOCK - 1) / THREADS_PER_BLOCK;
@@ -154,8 +154,8 @@ struct RepeatImplBody<VariantKind::GPU, CODE, DIM> {
     }
     CUPYNUMERIC_CHECK_CUDA_STREAM(stream);
 
-    Point<DIM> out_extents = in_rect.hi - in_rect.lo + Point<DIM>::ones();
-    out_extents[axis]      = static_cast<coord_t>(sum.read(stream));
+    NDPoint<DIM> out_extents = in_rect.hi - in_rect.lo + NDPoint<DIM>::ones();
+    out_extents[axis]        = static_cast<coord_t>(sum.read(stream));
 
     auto out = out_array.create_output_buffer<VAL, DIM>(out_extents, true);
 

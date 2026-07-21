@@ -31,8 +31,8 @@ struct BincountImplBody<VariantKind::OMP, CODE> {
   using VAL = type_of<CODE>;
 
   std::vector<std::vector<int64_t>> _bincount(const AccessorRO<VAL, 1>& rhs,
-                                              const Rect<1>& rect,
-                                              const Rect<1>& lhs_rect) const
+                                              const NDRect<1>& rect,
+                                              const NDRect<1>& lhs_rect) const
   {
     const int max_threads   = omp_get_max_threads();
     const size_t lhs_volume = lhs_rect.volume();
@@ -57,8 +57,8 @@ struct BincountImplBody<VariantKind::OMP, CODE> {
 
   std::vector<std::vector<double>> _bincount(const AccessorRO<VAL, 1>& rhs,
                                              const AccessorRO<double, 1>& weights,
-                                             const Rect<1>& rect,
-                                             const Rect<1>& lhs_rect) const
+                                             const NDRect<1>& rect,
+                                             const NDRect<1>& lhs_rect) const
   {
     const int max_threads   = omp_get_max_threads();
     const size_t lhs_volume = lhs_rect.volume();
@@ -83,8 +83,8 @@ struct BincountImplBody<VariantKind::OMP, CODE> {
 
   void operator()(AccessorRD<SumReduction<int64_t>, true, 1> lhs,
                   const AccessorRO<VAL, 1>& rhs,
-                  const Rect<1>& rect,
-                  const Rect<1>& lhs_rect) const
+                  const NDRect<1>& rect,
+                  const NDRect<1>& lhs_rect) const
   {
     auto all_local_bins = _bincount(rhs, rect, lhs_rect);
     for (auto& local_bins : all_local_bins) {
@@ -97,8 +97,8 @@ struct BincountImplBody<VariantKind::OMP, CODE> {
   void operator()(AccessorRD<SumReduction<double>, true, 1> lhs,
                   const AccessorRO<VAL, 1>& rhs,
                   const AccessorRO<double, 1>& weights,
-                  const Rect<1>& rect,
-                  const Rect<1>& lhs_rect) const
+                  const NDRect<1>& rect,
+                  const NDRect<1>& lhs_rect) const
   {
     auto all_local_bins = _bincount(rhs, weights, rect, lhs_rect);
     for (auto& local_bins : all_local_bins) {

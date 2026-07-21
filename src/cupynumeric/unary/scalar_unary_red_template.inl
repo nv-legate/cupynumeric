@@ -43,9 +43,9 @@ struct ScalarUnaryRed {
   OUT out;
   size_t volume;
   Pitches<DIM - 1> pitches;
-  Rect<DIM> rect;
-  Point<DIM> origin;
-  Point<DIM> shape;
+  NDRect<DIM> rect;
+  NDPoint<DIM> origin;
+  NDPoint<DIM> shape;
   RHS to_find;
   RHS mu;
   bool dense;
@@ -203,7 +203,7 @@ static void scalar_unary_red_template(TaskContext& context)
 {
   const auto num_scalars = context.num_scalars();
   auto op_code           = context.scalar(0).value<UnaryRedCode>();
-  auto shape             = context.scalar(1).value<DomainPoint>();
+  auto shape             = context.scalar(1).value<Point>();
   bool has_where         = context.scalar(2).value<bool>();
 
   std::vector<Scalar> extra_args;
@@ -215,7 +215,7 @@ static void scalar_unary_red_template(TaskContext& context)
 
   // If the RHS was a scalar, use (1,) as the shape
   if (shape.dim() == 0) {
-    shape = DomainPoint{1};
+    shape = Point{1};
   }
 
   ScalarUnaryRedArgs args{context.reduction(0),

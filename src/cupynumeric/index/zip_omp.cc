@@ -29,15 +29,15 @@ struct ZipImplBody<VariantKind::OMP, DIM, N> {
   using VAL = int64_t;
 
   template <size_t... Is>
-  void operator()(const AccessorWO<Point<N>, DIM>& out,
+  void operator()(const AccessorWO<NDPoint<N>, DIM>& out,
                   const std::vector<AccessorRO<VAL, DIM>>& index_arrays,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   const Pitches<DIM - 1>& pitches,
                   bool dense,
                   bool check_bounds,
                   const int64_t key_dim,
                   const int64_t start_index,
-                  const DomainPoint& shape,
+                  const Point& shape,
                   std::index_sequence<Is...>) const
   {
     const size_t volume                = rect.volume();
@@ -48,7 +48,7 @@ struct ZipImplBody<VariantKind::OMP, DIM, N> {
         auto outptr                       = out.ptr(rect);
 #pragma omp parallel for schedule(static)
         for (size_t idx = 0; idx < volume; ++idx) {
-          Point<N> new_point;
+          NDPoint<N> new_point;
           for (size_t i = 0; i < N; i++) {
             if (check_bounds) {
               auto pair    = compute_idx_omp(indx_ptrs[i][idx], shape[i]);
@@ -66,7 +66,7 @@ struct ZipImplBody<VariantKind::OMP, DIM, N> {
 #pragma omp parallel for schedule(static)
         for (size_t idx = 0; idx < volume; ++idx) {
           auto p = pitches.unflatten(idx, rect.lo);
-          Point<N> new_point;
+          NDPoint<N> new_point;
           for (size_t i = 0; i < N; i++) {
             if (check_bounds) {
               auto pair    = compute_idx_omp(index_arrays[i][p], shape[i]);
@@ -88,7 +88,7 @@ struct ZipImplBody<VariantKind::OMP, DIM, N> {
 #pragma omp parallel for schedule(static)
       for (size_t idx = 0; idx < volume; ++idx) {
         auto p = pitches.unflatten(idx, rect.lo);
-        Point<N> new_point;
+        NDPoint<N> new_point;
         for (int64_t i = 0; i < start_index; i++) {
           new_point[i] = p[i];
         }

@@ -55,7 +55,7 @@ void cufftContext::setCallback(cufftXtCallbackType type, void* callback, void* d
   CHECK_CUFFT(cufftXtSetCallback(handle(), callbacks, type, datas));
 }
 
-cufftPlanParams::cufftPlanParams(const DomainPoint& size)
+cufftPlanParams::cufftPlanParams(const Point& size)
   : rank(size.dim()),
     n{0},
     inembed{0},

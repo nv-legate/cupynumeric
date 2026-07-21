@@ -45,7 +45,7 @@ static void zipgather_template(TaskContext& context)
 {
   int64_t key_dim     = context.scalar(0).value<int64_t>();
   int64_t start_index = context.scalar(1).value<int64_t>();
-  auto shape          = context.scalar(2).value<DomainPoint>();
+  auto shape          = context.scalar(2).value<Point>();
   bool check_bounds   = context.scalar(3).value<bool>();
 
   std::vector<PhysicalStore> inputs;

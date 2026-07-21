@@ -31,9 +31,9 @@ template <typename T, int32_t OUT_DIM, int32_t SRC_DIM>
 struct GatherFunctor {
   AccessorWO<T, OUT_DIM> out;
   AccessorRO<T, SRC_DIM> src;
-  AccessorRO<Point<SRC_DIM>, OUT_DIM> indices;
+  AccessorRO<NDPoint<SRC_DIM>, OUT_DIM> indices;
   Pitches<OUT_DIM - 1> pitches;
-  Point<OUT_DIM> lo;
+  NDPoint<OUT_DIM> lo;
 
   LEGATE_HOST_DEVICE void operator()(size_t tid) const
   {
@@ -54,7 +54,7 @@ struct GatherImplBody {
     LEGATE_ASSERT(out_rect == idx_rect);
     auto out_acc = output.write_accessor<T, OUT_DIM>(out_rect);
     auto src_acc = source.read_accessor<T, SRC_DIM>(source.shape<SRC_DIM>());
-    auto idx_acc = indices.read_accessor<Point<SRC_DIM>, OUT_DIM>(idx_rect);
+    auto idx_acc = indices.read_accessor<NDPoint<SRC_DIM>, OUT_DIM>(idx_rect);
 
     Pitches<OUT_DIM - 1> out_pitches;
     size_t volume = out_pitches.flatten(out_rect);

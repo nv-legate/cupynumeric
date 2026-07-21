@@ -27,11 +27,11 @@ struct WrapImplBody<VariantKind::OMP, DIM> {
   explicit WrapImplBody(TaskContext context) : context(context) {}
 
   template <typename IND>
-  void operator()(const AccessorWO<Point<DIM>, 1>& out,
+  void operator()(const AccessorWO<NDPoint<DIM>, 1>& out,
                   const Pitches<0>& pitches_out,
-                  const Rect<1>& rect_out,
+                  const NDRect<1>& rect_out,
                   const Pitches<DIM - 1>& pitches_base,
-                  const Rect<DIM>& rect_base,
+                  const NDRect<DIM>& rect_base,
                   const bool dense,
                   const bool check_bounds,
                   const IND& indices) const

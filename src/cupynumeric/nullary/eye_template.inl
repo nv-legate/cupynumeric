@@ -46,22 +46,22 @@ struct EyeImpl {
     // Solve for the start
     // y = x + k
     // x >= rect.lo[0]
-    const Point<2> start1(rect.lo[0], rect.lo[0] + k);
+    const NDPoint<2> start1(rect.lo[0], rect.lo[0] + k);
     // y >= rect.lo[1]
-    const Point<2> start2(rect.lo[1] - k, rect.lo[1]);
+    const NDPoint<2> start2(rect.lo[1] - k, rect.lo[1]);
     // If we don't have a start point then there's nothing for us to do
     if (!rect.contains(start1) && !rect.contains(start2)) {
       return;
     }
     // Pick whichever one fits in our rect
-    const Point<2> start = rect.contains(start1) ? start1 : start2;
+    const NDPoint<2> start = rect.contains(start1) ? start1 : start2;
     // Now do the same thing for the end
     // x <= rect.hi[0]
-    const Point<2> stop1(rect.hi[0], rect.hi[0] + k);
+    const NDPoint<2> stop1(rect.hi[0], rect.hi[0] + k);
     // y <= rect.hi[1]
-    const Point<2> stop2(rect.hi[1] - k, rect.hi[1]);
+    const NDPoint<2> stop2(rect.hi[1] - k, rect.hi[1]);
     assert(rect.contains(stop1) || rect.contains(stop2));
-    const Point<2> stop = rect.contains(stop1) ? stop1 : stop2;
+    const NDPoint<2> stop = rect.contains(stop1) ? stop1 : stop2;
     // Walk the path from the stop to the start
     const coord_t distance = (stop[0] - start[0]) + 1;
     // Should be the same along both dimensions

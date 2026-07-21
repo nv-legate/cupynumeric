@@ -28,7 +28,7 @@ struct UnpackbitsImplBody<VariantKind::CPU, DIM, BITORDER> {
 
   void operator()(const AccessorWO<uint8_t, DIM>& out,
                   const AccessorRO<uint8_t, DIM>& in,
-                  const Rect<DIM>& in_rect,
+                  const NDRect<DIM>& in_rect,
                   const Pitches<DIM - 1>& in_pitches,
                   size_t in_volume,
                   uint32_t axis) const

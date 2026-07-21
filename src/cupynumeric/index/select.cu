@@ -48,7 +48,7 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
                 const legate::Buffer<AccessorRO<bool, DIM>> condlist,
                 const legate::Buffer<AccessorRO<VAL, DIM>> choicelist,
                 VAL default_val,
-                const Rect<DIM> rect,
+                const NDRect<DIM> rect,
                 const Pitches<DIM - 1> pitches,
                 int volume)
 {
@@ -78,7 +78,7 @@ struct SelectImplBody<VariantKind::GPU, CODE, DIM> {
                   const std::vector<AccessorRO<bool, DIM>>& condlist,
                   const std::vector<AccessorRO<VAL, DIM>>& choicelist,
                   VAL default_val,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   const Pitches<DIM - 1>& pitches,
                   bool dense) const
   {

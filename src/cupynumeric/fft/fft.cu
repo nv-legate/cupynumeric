@@ -28,20 +28,20 @@ using dim_t = long long int32_t;
 
 template <int32_t DIM, typename TYPE>
 __global__ static void copy_kernel(
-  size_t volume, TYPE* target, AccessorRO<TYPE, DIM> acc, Pitches<DIM - 1> pitches, Point<DIM> lo)
+  size_t volume, TYPE* target, AccessorRO<TYPE, DIM> acc, Pitches<DIM - 1> pitches, NDPoint<DIM> lo)
 {
   size_t offset = blockIdx.x * blockDim.x + threadIdx.x;
   if (offset >= volume) {
     return;
   }
-  auto p         = pitches.unflatten(offset, Point<DIM>::zeroes());
+  auto p         = pitches.unflatten(offset, NDPoint<DIM>::zeroes());
   target[offset] = acc[p + lo];
 }
 
 template <int32_t DIM, typename TYPE>
 __host__ static inline void copy_into_buffer(TYPE* target,
                                              AccessorRO<TYPE, DIM>& acc,
-                                             const Rect<DIM>& rect,
+                                             const NDRect<DIM>& rect,
                                              size_t volume,
                                              cudaStream_t stream)
 {
@@ -65,8 +65,8 @@ __host__ static inline void copy_into_buffer(TYPE* target,
 template <int32_t DIM, typename OUTPUT_TYPE, typename INPUT_TYPE>
 __host__ static inline void cufft_operation(AccessorWO<OUTPUT_TYPE, DIM> out,
                                             AccessorRO<INPUT_TYPE, DIM> in,
-                                            const Rect<DIM>& out_rect,
-                                            const Rect<DIM>& in_rect,
+                                            const NDRect<DIM>& out_rect,
+                                            const NDRect<DIM>& in_rect,
                                             std::vector<int64_t>& axes,
                                             CuPyNumericFFTType type,
                                             CuPyNumericFFTDirection direction,
@@ -77,11 +77,11 @@ __host__ static inline void cufft_operation(AccessorWO<OUTPUT_TYPE, DIM> out,
   dim_t inembed[DIM];
   dim_t onembed[DIM];
 
-  const Point<DIM> zero   = Point<DIM>::zeroes();
-  const Point<DIM> one    = Point<DIM>::ones();
-  Point<DIM> fft_size_in  = in_rect.hi - in_rect.lo + one;
-  Point<DIM> fft_size_out = out_rect.hi - out_rect.lo + one;
-  num_elements            = 1;
+  const NDPoint<DIM> zero   = NDPoint<DIM>::zeroes();
+  const NDPoint<DIM> one    = NDPoint<DIM>::ones();
+  NDPoint<DIM> fft_size_in  = in_rect.hi - in_rect.lo + one;
+  NDPoint<DIM> fft_size_out = out_rect.hi - out_rect.lo + one;
+  num_elements              = 1;
   for (int32_t i = 0; i < DIM; ++i) {
     n[i]       = (type == CUPYNUMERIC_FFT_R2C || type == CUPYNUMERIC_FFT_D2Z) ? fft_size_in[i]
                                                                               : fft_size_out[i];
@@ -121,7 +121,7 @@ __host__ static inline void cufft_operation(AccessorWO<OUTPUT_TYPE, DIM> out,
 template <int32_t DIM, typename INOUT_TYPE>
 __host__ static inline void cufft_over_axes_c2c(INOUT_TYPE* out,
                                                 const INOUT_TYPE* in,
-                                                const Rect<DIM>& inout_rect,
+                                                const NDRect<DIM>& inout_rect,
                                                 std::vector<int64_t>& axes,
                                                 CuPyNumericFFTType type,
                                                 CuPyNumericFFTDirection direction,
@@ -130,10 +130,10 @@ __host__ static inline void cufft_over_axes_c2c(INOUT_TYPE* out,
   dim_t n[DIM];
 
   // Full volume dimensions / strides
-  const Point<DIM> one = Point<DIM>::ones();
+  const NDPoint<DIM> one = NDPoint<DIM>::ones();
 
-  Point<DIM> fft_size = inout_rect.hi - inout_rect.lo + one;
-  size_t num_elements = 1;
+  NDPoint<DIM> fft_size = inout_rect.hi - inout_rect.lo + one;
+  size_t num_elements   = 1;
   for (int32_t i = 0; i < DIM; ++i) {
     n[i] = fft_size[i];
     num_elements *= fft_size[i];
@@ -201,8 +201,8 @@ __host__ static inline void cufft_over_axes_c2c(INOUT_TYPE* out,
 template <int32_t DIM, typename OUTPUT_TYPE, typename INPUT_TYPE>
 __host__ static inline void cufft_r2c_c2r(OUTPUT_TYPE* out,
                                           INPUT_TYPE* in,  // might be modified!
-                                          const Rect<DIM>& out_rect,
-                                          const Rect<DIM>& in_rect,
+                                          const NDRect<DIM>& out_rect,
+                                          const NDRect<DIM>& in_rect,
                                           const int64_t axis,
                                           CuPyNumericFFTType type,
                                           CuPyNumericFFTDirection direction,
@@ -213,11 +213,11 @@ __host__ static inline void cufft_r2c_c2r(OUTPUT_TYPE* out,
   dim_t onembed[DIM];
 
   // Full volume dimensions / strides
-  const Point<DIM> one    = Point<DIM>::ones();
-  Point<DIM> fft_size_in  = in_rect.hi - in_rect.lo + one;
-  Point<DIM> fft_size_out = out_rect.hi - out_rect.lo + one;
-  size_t num_elements_in  = 1;
-  size_t num_elements_out = 1;
+  const NDPoint<DIM> one    = NDPoint<DIM>::ones();
+  NDPoint<DIM> fft_size_in  = in_rect.hi - in_rect.lo + one;
+  NDPoint<DIM> fft_size_out = out_rect.hi - out_rect.lo + one;
+  size_t num_elements_in    = 1;
+  size_t num_elements_out   = 1;
   for (int32_t i = 0; i < DIM; ++i) {
     n[i]       = (direction == CUPYNUMERIC_FFT_FORWARD) ? fft_size_in[i] : fft_size_out[i];
     inembed[i] = fft_size_in[i];
@@ -279,8 +279,8 @@ __host__ static inline void cufft_r2c_c2r(OUTPUT_TYPE* out,
 template <int32_t DIM, typename OUTPUT_TYPE, typename INPUT_TYPE>
 __host__ static inline void cufft_over_axes(AccessorWO<OUTPUT_TYPE, DIM> out,
                                             AccessorRO<INPUT_TYPE, DIM> in,
-                                            const Rect<DIM>& out_rect,
-                                            const Rect<DIM>& in_rect,
+                                            const NDRect<DIM>& out_rect,
+                                            const NDRect<DIM>& in_rect,
                                             std::vector<int64_t>& axes,
                                             CuPyNumericFFTType type,
                                             CuPyNumericFFTDirection direction,
@@ -298,8 +298,8 @@ __host__ static inline void cufft_over_axes(AccessorWO<OUTPUT_TYPE, DIM> out,
   OUTPUT_TYPE* out_ptr = out.ptr(out_rect.lo);
   INPUT_TYPE* in_ptr   = nullptr;
   {
-    Point<DIM> fft_size_in = in_rect.hi - in_rect.lo + Point<DIM>::ones();
-    size_t num_elements_in = 1;
+    NDPoint<DIM> fft_size_in = in_rect.hi - in_rect.lo + NDPoint<DIM>::ones();
+    size_t num_elements_in   = 1;
     for (int32_t i = 0; i < DIM; ++i) {
       num_elements_in *= fft_size_in[i];
     }
@@ -308,7 +308,7 @@ __host__ static inline void cufft_over_axes(AccessorWO<OUTPUT_TYPE, DIM> out,
       in_ptr = (INPUT_TYPE*)out.ptr(out_rect.lo);
     } else {
       auto input_buffer = create_buffer<INPUT_TYPE, DIM>(fft_size_in, Memory::Kind::GPU_FB_MEM);
-      in_ptr            = input_buffer.ptr(Point<DIM>::zeroes());
+      in_ptr            = input_buffer.ptr(NDPoint<DIM>::zeroes());
     }
     copy_into_buffer<DIM, INPUT_TYPE>(in_ptr, in, in_rect, num_elements_in, stream);
   }
@@ -351,8 +351,8 @@ struct FFTImplBody<VariantKind::GPU, FFT_TYPE, CODE_OUT, CODE_IN, DIM> {
 
   __host__ void operator()(AccessorWO<OUTPUT_TYPE, DIM> out,
                            AccessorRO<INPUT_TYPE, DIM> in,
-                           const Rect<DIM>& out_rect,
-                           const Rect<DIM>& in_rect,
+                           const NDRect<DIM>& out_rect,
+                           const NDRect<DIM>& in_rect,
                            std::vector<int64_t>& axes,
                            CuPyNumericFFTDirection direction,
                            bool operate_over_axes) const

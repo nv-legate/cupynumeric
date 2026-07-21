@@ -37,7 +37,7 @@ static void nonzeros(size_t volume,
                      const AccessorRO<VAL, DIM>& in,
                      std::vector<Array>& outputs,
                      Pitches pitches,
-                     Point<DIM> origin,
+                     NDPoint<DIM> origin,
                      cudaStream_t stream)
 {
   if constexpr (DIM == 1) {
@@ -47,26 +47,26 @@ static void nonzeros(size_t volume,
     const int64_t lo = origin[0];
     const int64_t hi = lo + static_cast<int64_t>(volume);
 
-    auto count_nz =
-      thrust::count_if(DEFAULT_POLICY.on(stream),
-                       thrust::make_counting_iterator<int64_t>(lo),
-                       thrust::make_counting_iterator<int64_t>(hi),
-                       [in] __device__(int64_t coord) { return (in[Point<1>(coord)] != VAL{0}); });
+    auto count_nz = thrust::count_if(
+      DEFAULT_POLICY.on(stream),
+      thrust::make_counting_iterator<int64_t>(lo),
+      thrust::make_counting_iterator<int64_t>(hi),
+      [in] __device__(int64_t coord) { return (in[NDPoint<1>(coord)] != VAL{0}); });
 
-    auto buf = outputs[0].create_output_buffer<int64_t, 1>(Point<1>(count_nz), true);
+    auto buf = outputs[0].create_output_buffer<int64_t, 1>(NDPoint<1>(count_nz), true);
 
     thrust::copy_if(DEFAULT_POLICY.on(stream),
                     thrust::make_counting_iterator<int64_t>(lo),
                     thrust::make_counting_iterator<int64_t>(hi),
                     buf.ptr(0),
-                    [in] __device__(int64_t coord) { return (in[Point<1>(coord)] != VAL{0}); });
+                    [in] __device__(int64_t coord) { return (in[NDPoint<1>(coord)] != VAL{0}); });
     return;
   }
 
   // step 1:
   // count nonzeros:
   //
-  auto point_lambda = [pitches, origin] __host__ __device__(int64_t indx) -> Point<DIM> {
+  auto point_lambda = [pitches, origin] __host__ __device__(int64_t indx) -> NDPoint<DIM> {
     return pitches.unflatten(indx, origin);
   };
 
@@ -83,7 +83,7 @@ static void nonzeros(size_t volume,
   //
   std::vector<Buffer<int64_t>> results;
   for (auto& output : outputs) {
-    results.push_back(output.create_output_buffer<int64_t, 1>(Point<1>(count_nz), true));
+    results.push_back(output.create_output_buffer<int64_t, 1>(NDPoint<1>(count_nz), true));
   }
 
   auto p_results = create_buffer<int64_t*>(DIM, legate::Memory::Kind::Z_COPY_MEM);
@@ -131,7 +131,7 @@ struct NonzeroImplBody<VariantKind::GPU, CODE, DIM> {
   void operator()(std::vector<Array>& outputs,
                   const AccessorRO<VAL, DIM>& in,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   const size_t volume)
   {
     auto stream = context.get_task_stream();

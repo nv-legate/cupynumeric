@@ -34,11 +34,11 @@ __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
                  const AccessorRO<VAL, IN_DIM> input,
                  const AccessorRO<bool, IN_DIM> index,
                  Pitches<IN_DIM - 1> in_pitches,
-                 Point<IN_DIM> in_lo,
+                 NDPoint<IN_DIM> in_lo,
                  uint64_t* offsets,
                  Buffer<OUT_TYPE, OUT_DIM> out,
                  Pitches<OUT_DIM - 1> out_pitches,
-                 Point<OUT_DIM> out_lo)
+                 NDPoint<OUT_DIM> out_lo)
 {
   const size_t tid = global_tid_1d();
   if (tid >= volume) {
@@ -57,11 +57,11 @@ __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
                        const VAL* input,
                        const bool* index,
                        Pitches<IN_DIM - 1> in_pitches,
-                       Point<IN_DIM> in_lo,
+                       NDPoint<IN_DIM> in_lo,
                        uint64_t* offsets,
                        Buffer<OUT_TYPE, OUT_DIM> out,
                        Pitches<OUT_DIM - 1> out_pitches,
-                       Point<OUT_DIM> out_lo)
+                       NDPoint<OUT_DIM> out_lo)
 {
   const size_t tid = global_tid_1d();
   if (tid >= volume) {
@@ -80,11 +80,11 @@ uint64_t* calculate_offsets(cudaStream_t stream,
                             const bool index_dense,
                             const AccessorRO<bool, DIM>& index,
                             const Pitches<DIM - 1>& in_pitches,
-                            const Rect<DIM>& rect)
+                            const NDRect<DIM>& rect)
 {
   const auto& in_lo    = rect.lo;
   auto buffer          = create_buffer<uint64_t, 1>(volume, legate::Memory::Kind::GPU_FB_MEM);
-  uint64_t* buffer_ptr = buffer.ptr(Point<1>{0});
+  uint64_t* buffer_ptr = buffer.ptr(NDPoint<1>{0});
 
   // perform an inclusive scan to compute indices of elements to copy to output
   auto alloc   = ThrustAllocator(legate::Memory::Kind::GPU_FB_MEM);
@@ -127,7 +127,7 @@ struct AdvancedIndexingImplBody<VariantKind::GPU, CODE, IN_DIM, OUT_DIM, OUT_TYP
                   const AccessorRO<VAL, IN_DIM>& input,
                   const AccessorRO<bool, IN_DIM>& index,
                   const Pitches<IN_DIM - 1>& in_pitches,
-                  const Rect<IN_DIM>& rect,
+                  const NDRect<IN_DIM>& rect,
                   const size_t volume,
                   const size_t /*skip_size*/) const
   {
@@ -158,7 +158,7 @@ struct AdvancedIndexingImplBody<VariantKind::GPU, CODE, IN_DIM, OUT_DIM, OUT_TYP
     }
 
     // Allocate output buffer
-    Point<OUT_DIM> extents;
+    NDPoint<OUT_DIM> extents;
 
     extents[0] = outer_dim_size;
     for (int32_t i = 1; i < OUT_DIM; i++) {

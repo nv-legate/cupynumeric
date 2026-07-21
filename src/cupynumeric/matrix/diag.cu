@@ -25,13 +25,13 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   diag_populate(const AccessorRW<VAL, 2> out,
                 const AccessorRO<VAL, 2> in,
                 const coord_t distance,
-                const Point<2> start)
+                const NDPoint<2> start)
 {
   const int idx = blockIdx.x * blockDim.x + threadIdx.x;
   if (idx >= distance) {
     return;
   }
-  Point<2> p(start[0] + idx, start[1] + idx);
+  NDPoint<2> p(start[0] + idx, start[1] + idx);
   out[p] = in[p];
 }
 
@@ -45,7 +45,7 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
                const coord_t start,
                const size_t naxes,
                const Pitches<DIM - 1> m_pitches,
-               const Rect<DIM> m_shape)
+               const NDRect<DIM> m_shape)
 {
   const int idx = skip_size * (blockIdx.x * blockDim.x + threadIdx.x);
   if (idx >= volume) {
@@ -75,7 +75,7 @@ struct DiagImplBody<VariantKind::GPU, CODE, DIM, true> {
                   const AccessorRO<VAL, DIM>& in,
                   const coord_t start,
                   const Pitches<DIM - 1>& m_pitches,
-                  const Rect<DIM>& m_shape,
+                  const NDRect<DIM>& m_shape,
                   const int naxes,
                   const coord_t distance) const
   {
@@ -110,7 +110,7 @@ struct DiagImplBody<VariantKind::GPU, CODE, 2, false> {
 
   void operator()(const AccessorRO<VAL, 2>& in,
                   const AccessorRW<VAL, 2>& out,
-                  const Point<2>& start,
+                  const NDPoint<2>& start,
                   const size_t distance)
   {
     const size_t blocks = (distance + THREADS_PER_BLOCK - 1) / THREADS_PER_BLOCK;

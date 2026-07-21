@@ -41,24 +41,24 @@ struct ZipScatterComputeIndexCuda {
 template <int DIM, int N>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   zipscatter_kernel_dense(char* out_bytes,
-                          const Point<N> out_byte_strides,
+                          const NDPoint<N> out_byte_strides,
                           const char* src_bytes,
                           const size_t elem_size,
                           const Buffer<const int64_t*, 1> index_arrays,
                           const Pitches<DIM - 1> src_pitches,
-                          const Point<DIM> src_lo,
+                          const NDPoint<DIM> src_lo,
                           const int64_t narrays,
                           const size_t volume,
                           const int64_t key_dim,
                           const int64_t start_index,
-                          const Point<N> shape)
+                          const NDPoint<N> shape)
 {
   const size_t idx = global_tid_1d();
   if (idx >= volume) {
     return;
   }
 
-  Point<DIM> p{};
+  NDPoint<DIM> p{};
   if (narrays != N) {
     p = src_pitches.unflatten(idx, src_lo);
   }
@@ -83,13 +83,13 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   zipscatter_kernel(const AccessorWO<T, N> out,
                     const AccessorRO<T, DIM> src,
                     const Buffer<AccessorRO<int64_t, DIM>, 1> index_arrays,
-                    const Rect<DIM> rect,
+                    const NDRect<DIM> rect,
                     const Pitches<DIM - 1> pitches,
                     const int64_t narrays,
                     const size_t volume,
                     const int64_t key_dim,
                     const int64_t start_index,
-                    const Point<N> shape)
+                    const NDPoint<N> shape)
 {
   const size_t idx = global_tid_1d();
   if (idx >= volume) {
@@ -116,14 +116,14 @@ struct ZipScatterGeneralLauncher {
   legate::PhysicalStore& out_store;
   legate::PhysicalStore& src_store;
   Buffer<AccessorRO<int64_t, DIM>, 1> index_buf;
-  Rect<N> out_rect;
-  Rect<DIM> src_rect;
+  NDRect<N> out_rect;
+  NDRect<DIM> src_rect;
   Pitches<DIM - 1> pitches;
   size_t narrays;
   size_t volume;
   int64_t key_dim;
   int64_t start_index;
-  Point<N> shape;
+  NDPoint<N> shape;
 
   template <Type::Code CODE>
   void operator()() const
@@ -152,10 +152,10 @@ struct ZipScatterImplBody<VariantKind::GPU, DIM, N> {
     auto out_acc    = args.out.write_accessor<char, N, false>();
     auto source_acc = args.source.read_accessor<char, DIM, false>();
 
-    Point<N> out_bstrides;
+    NDPoint<N> out_bstrides;
     char* out_bytes = reinterpret_cast<char*>(out_acc.ptr(out_rect, out_bstrides));
 
-    Point<DIM> src_bstrides;
+    NDPoint<DIM> src_bstrides;
     const char* src_bytes = reinterpret_cast<const char*>(source_acc.ptr(src_rect, src_bstrides));
 
     Pitches<DIM - 1> pitches;

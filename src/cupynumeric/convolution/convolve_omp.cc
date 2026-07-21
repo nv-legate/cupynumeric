@@ -34,28 +34,28 @@ struct ConvolveImplBody<VariantKind::OMP, CODE, DIM> {
   void operator()(AccessorWO<VAL, DIM> out,
                   AccessorRO<VAL, DIM> filter,
                   AccessorRO<VAL, DIM> in,
-                  const Rect<DIM>& root_rect,
-                  const Rect<DIM>& subrect,
-                  const Rect<DIM>& filter_rect,
+                  const NDRect<DIM>& root_rect,
+                  const NDRect<DIM>& subrect,
+                  const NDRect<DIM>& filter_rect,
                   CuPyNumericConvolveMethod method) const
   {
-    const Point<DIM> one = Point<DIM>::ones();
-    Point<DIM> extents   = filter_rect.hi - filter_rect.lo + one;
-    Point<DIM> centers;
+    const NDPoint<DIM> one = NDPoint<DIM>::ones();
+    NDPoint<DIM> extents   = filter_rect.hi - filter_rect.lo + one;
+    NDPoint<DIM> centers;
     for (int d = 0; d < DIM; d++) {
       centers[d] = extents[d] / 2;
     }
 
     // Compute the tiles for the L2 cache
-    Point<DIM> l2_output_tile, l2_filter_tile;
-    const Point<DIM> output_bounds = subrect.hi - subrect.lo + one;
+    NDPoint<DIM> l2_output_tile, l2_filter_tile;
+    const NDPoint<DIM> output_bounds = subrect.hi - subrect.lo + one;
     // Try to fit the output in 1/4 of the L2 cache and
     // and the input and filter in the other 3/4
     compute_output_tile<VAL, DIM>(l2_output_tile,
                                   output_bounds,
                                   CACHE_LINE_SIZE / sizeof(VAL),
                                   L2_CACHE_SIZE / sizeof(VAL) / 4);
-    const Point<DIM> filter_bounds = filter_rect.hi - filter_rect.lo + one;
+    const NDPoint<DIM> filter_bounds = filter_rect.hi - filter_rect.lo + one;
     compute_filter_tile<VAL, DIM>(
       l2_filter_tile, filter_bounds, l2_output_tile, 3 * L2_CACHE_SIZE / 4);
     unsigned total_l2_filters = 1;
@@ -70,7 +70,7 @@ struct ConvolveImplBody<VariantKind::OMP, CODE, DIM> {
     }
 
     // Compute the tiles for the L1 cache
-    Point<DIM> l1_output_tile, l1_filter_tile;
+    NDPoint<DIM> l1_output_tile, l1_filter_tile;
     // Try to fit the output in the 1/4 of the L1 cache and
     // the filter and input in the other 3/4 of the L1 cache
     compute_output_tile<VAL, DIM>(l1_output_tile,
@@ -99,8 +99,8 @@ struct ConvolveImplBody<VariantKind::OMP, CODE, DIM> {
     const size_t blocks = (pitch + threads - 1) / threads;
 #pragma omp parallel for
     for (int idx = 0; idx < threads; idx++) {
-      Point<DIM> output = subrect.lo;
-      uint64_t offset   = idx * blocks;
+      NDPoint<DIM> output = subrect.lo;
+      uint64_t offset     = idx * blocks;
       for (int d = 0; d < DIM; d++) {
         output[d] += output_pitches[d].divmod(offset, offset);
       }
@@ -121,9 +121,9 @@ struct ConvolveImplBody<VariantKind::OMP, CODE, DIM> {
     }
 
     // Iterate over the L2 filter tiles
-    Point<DIM> l2_filter = filter_rect.lo;
+    NDPoint<DIM> l2_filter = filter_rect.lo;
     for (unsigned l2_fidx = 0; l2_fidx < total_l2_filters; l2_fidx++) {
-      Rect<DIM> l2_filter_rect(l2_filter, l2_filter + l2_filter_tile - one);
+      NDRect<DIM> l2_filter_rect(l2_filter, l2_filter + l2_filter_tile - one);
       unsigned local_l1_filters = total_l1_filters;
       // Make sure we don't overflow our boundaries
       if (!filter_rect.contains(l2_filter_rect)) {
@@ -137,12 +137,12 @@ struct ConvolveImplBody<VariantKind::OMP, CODE, DIM> {
 // Now iterate the tiles for the L2 outputs
 #pragma omp parallel for  // schedule(dynamic) // Turn this on when Realm is fixed
       for (unsigned l2_outidx = 0; l2_outidx < total_l2_outputs; l2_outidx++) {
-        Point<DIM> l2_output = subrect.lo;
-        uint64_t offset      = l2_outidx;
+        NDPoint<DIM> l2_output = subrect.lo;
+        uint64_t offset        = l2_outidx;
         for (int d = 0; d < DIM; d++) {
           l2_output[d] += l2_tile_pitches[d].divmod(offset, offset) * l2_output_tile[d];
         }
-        Rect<DIM> l2_output_rect(l2_output, l2_output + l2_output_tile - one);
+        NDRect<DIM> l2_output_rect(l2_output, l2_output + l2_output_tile - one);
         unsigned local_l1_outputs = total_l1_outputs;
         if (!subrect.contains(l2_output_rect)) {
           l2_output_rect   = subrect.intersection(l2_output_rect);
@@ -154,29 +154,29 @@ struct ConvolveImplBody<VariantKind::OMP, CODE, DIM> {
         }
         // Do a quick check here to see if all the inputs are contained for
         // this particular tile
-        Rect<DIM> l2_input_rect(l2_output_rect.lo + extents - l2_filter_rect.hi - one - centers,
-                                l2_output_rect.hi + extents - l2_filter_rect.lo - one - centers);
+        NDRect<DIM> l2_input_rect(l2_output_rect.lo + extents - l2_filter_rect.hi - one - centers,
+                                  l2_output_rect.hi + extents - l2_filter_rect.lo - one - centers);
         const bool input_contained = root_rect.contains(l2_input_rect);
         // Iterate the L1 output tiles for this output rect
-        Point<DIM> l1_output = l2_output;
+        NDPoint<DIM> l1_output = l2_output;
         for (unsigned l1_outidx = 0; l1_outidx < local_l1_outputs; l1_outidx++) {
-          Rect<DIM> l1_output_rect(l1_output, l1_output + l1_output_tile - one);
+          NDRect<DIM> l1_output_rect(l1_output, l1_output + l1_output_tile - one);
           l1_output_rect = l2_output_rect.intersection(l1_output_rect);
           // Iterate the L1 filters for this L1 output rect
-          Point<DIM> l1_filter = l2_filter;
+          NDPoint<DIM> l1_filter = l2_filter;
           for (unsigned l1_fidx = 0; l1_fidx < local_l1_filters; l1_fidx++) {
-            Rect<DIM> l1_filter_rect(l1_filter, l1_filter + l1_filter_tile - one);
+            NDRect<DIM> l1_filter_rect(l1_filter, l1_filter + l1_filter_tile - one);
             l1_filter_rect                  = l2_filter_rect.intersection(l1_filter_rect);
             const unsigned l1_filter_points = l1_filter_rect.volume();
             // Now we can iterate all the points in the output volume and
             // compute the their partial accumulations to the output value
             const unsigned l1_output_points = l1_output_rect.volume();
-            Point<DIM> output               = l1_output_rect.lo;
+            NDPoint<DIM> output             = l1_output_rect.lo;
             for (unsigned pidx = 0; pidx < l1_output_points; pidx++) {
               VAL acc{0};
-              Point<DIM> filter_point = l1_filter_rect.lo;
+              NDPoint<DIM> filter_point = l1_filter_rect.lo;
               for (unsigned fidx = 0; fidx < l1_filter_points; fidx++) {
-                Point<DIM> input = output + extents - filter_point - one - centers;
+                NDPoint<DIM> input = output + extents - filter_point - one - centers;
                 if (input_contained || root_rect.contains(input)) {
                   acc += in[input] * filter[filter_point];
                 }

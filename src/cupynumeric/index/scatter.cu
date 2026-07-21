@@ -26,9 +26,9 @@ using namespace legate;
 template <int32_t OUT_DIM>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   scatter_kernel_dense(char* out,
-                       const Point<OUT_DIM> out_strides,
+                       const NDPoint<OUT_DIM> out_strides,
                        const char* src,
-                       const Point<OUT_DIM>* indices,
+                       const NDPoint<OUT_DIM>* indices,
                        const size_t elem_size,
                        size_t volume)
 {
@@ -45,12 +45,12 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
 template <int32_t OUT_DIM, int32_t SRC_DIM>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   scatter_kernel(char* out,
-                 const Point<OUT_DIM> out_strides,
+                 const NDPoint<OUT_DIM> out_strides,
                  const char* src,
-                 const Point<SRC_DIM> src_strides,
-                 AccessorRO<Point<OUT_DIM>, SRC_DIM> indices,
+                 const NDPoint<SRC_DIM> src_strides,
+                 AccessorRO<NDPoint<OUT_DIM>, SRC_DIM> indices,
                  Pitches<SRC_DIM - 1> pitches,
-                 Point<SRC_DIM> lo,
+                 NDPoint<SRC_DIM> lo,
                  const size_t elem_size,
                  size_t volume)
 {
@@ -67,7 +67,7 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
 }
 
 template <int32_t DIM>
-bool is_dense_row_major(const Point<DIM>& strides, const Rect<DIM>& rect, size_t elem_size)
+bool is_dense_row_major(const NDPoint<DIM>& strides, const NDRect<DIM>& rect, size_t elem_size)
 {
   size_t expected = elem_size;
   for (int d = DIM - 1; d >= 0; --d) {
@@ -94,14 +94,14 @@ static void scatter_impl(PhysicalStore output,
   // Using char to avoid needing to template on type information
   auto out_acc = output.write_accessor<char, OUT_DIM, false>();
   auto src_acc = source.read_accessor<char, SRC_DIM, false>();
-  auto idx_acc = indices.read_accessor<Point<OUT_DIM>, SRC_DIM>();
+  auto idx_acc = indices.read_accessor<NDPoint<OUT_DIM>, SRC_DIM>();
 
   // Note: strides are already appropriately scaled to underlying type of output
   // so no need to scale them according to elem_size
-  Point<OUT_DIM> out_strides;
+  NDPoint<OUT_DIM> out_strides;
   auto out_ptr = reinterpret_cast<char*>(out_acc.ptr(out_rect, out_strides));
 
-  Point<SRC_DIM> src_strides;
+  NDPoint<SRC_DIM> src_strides;
   auto src_ptr = reinterpret_cast<const char*>(src_acc.ptr(src_rect, src_strides));
 
   const size_t elem_size = source.type().size();

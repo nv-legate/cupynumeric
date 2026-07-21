@@ -43,18 +43,18 @@ using namespace cupynumeric::detail;
 template <Type::Code CODE, int DIM_input, int DIM_output>
 void global_all2all_gather(TaskContext& context,
                            AccessorRO<type_of<CODE>, DIM_input> input_acc,
-                           AccessorRO<legate::Point<DIM_input>, DIM_output> index_acc,
+                           AccessorRO<legate::NDPoint<DIM_input>, DIM_output> index_acc,
                            AccessorRW<type_of<CODE>, DIM_output> output_acc,
-                           const legate::Rect<DIM_input>& input_rect,
-                           const legate::Rect<DIM_output>& index_rect,
-                           const legate::Rect<DIM_output>& output_rect,
+                           const legate::NDRect<DIM_input>& input_rect,
+                           const legate::NDRect<DIM_output>& index_rect,
+                           const legate::NDRect<DIM_output>& output_rect,
                            size_t local_index_count,
                            size_t max_staging_bytes,
                            ncclComm_t* nccl_comm,
                            cudaStream_t stream)
 {
   using VAL           = type_of<CODE>;
-  using INDEX_VAL     = legate::Point<DIM_input>;
+  using INDEX_VAL     = legate::NDPoint<DIM_input>;
   const int num_ranks = static_cast<int>(context.get_launch_domain().volume());
 
   StoreView<AccessMode::Read, INDEX_VAL, DIM_output> index_view(index_acc, index_rect);
@@ -163,7 +163,7 @@ void global_all2all_gather(TaskContext& context,
 template <Type::Code CODE, int32_t DIM_input, int32_t DIM_output>
 struct All2AllGatherGPUBody {
   using VAL       = type_of<CODE>;
-  using INDEX_VAL = legate::Point<DIM_input>;
+  using INDEX_VAL = legate::NDPoint<DIM_input>;
 
   void operator()(TaskContext& context,
                   const legate::PhysicalStore& input_array,

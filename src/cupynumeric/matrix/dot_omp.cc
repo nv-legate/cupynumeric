@@ -36,7 +36,7 @@ struct DotImplBody<VariantKind::OMP, CODE> {
   void operator()(AccessorRD out,
                   const AccessorRO<VAL, 1>& rhs1,
                   const AccessorRO<VAL, 1>& rhs2,
-                  const Rect<1>& rect,
+                  const NDRect<1>& rect,
                   bool dense)
   {
     const auto volume      = rect.volume();

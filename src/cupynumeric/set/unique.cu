@@ -33,7 +33,7 @@ template <typename VAL, int DIM>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   copy_into_buffer(VAL* out,
                    const AccessorRO<VAL, DIM> accessor,
-                   const Point<DIM> lo,
+                   const NDPoint<DIM> lo,
                    const Pitches<DIM - 1> pitches,
                    const size_t volume)
 {
@@ -152,11 +152,11 @@ struct UniqueImplBody<VariantKind::GPU, CODE, DIM> {
   void operator()(legate::PhysicalStore& output,
                   const AccessorRO<VAL, DIM>& in,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   const size_t volume,
                   const std::vector<comm::Communicator>& comms,
-                  const DomainPoint& point,
-                  const Domain& launch_domain)
+                  const Point& point,
+                  const Rect& launch_domain)
   {
     auto stream = context.get_task_stream();
 
@@ -200,7 +200,7 @@ struct UniqueImplBody<VariantKind::GPU, CODE, DIM> {
     CUPYNUMERIC_CHECK_CUDA_STREAM(stream);
 
     // Finally we pack the result
-    output.bind_data(result.first, Point<1>(result.second));
+    output.bind_data(result.first, NDPoint<1>(result.second));
   }
 };
 

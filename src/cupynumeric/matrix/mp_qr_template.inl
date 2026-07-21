@@ -48,7 +48,7 @@ struct MpQRImplBody;
 namespace utils {
 // copy from upper-triangular part of R (src_arr_ptr)
 // into R store block (tgt_arr_ptr):
-// where R block = Rect{offset_r, offset_c,
+// where R block = NDRect{offset_r, offset_c,
 //                      extends{num_rows, num_cols}}
 //
 template <typename VAL>
@@ -111,7 +111,7 @@ void extract_by_col(VAL* tgt_arr_ptr,
 }
 
 // initialize Q block to I_{mxm}:
-// where Q block = Rect{offset_r, offset_c,
+// where Q block = NDRect{offset_r, offset_c,
 //                      extends{num_rows, num_cols}}
 //
 template <typename VAL>
@@ -170,7 +170,7 @@ struct MpQRImpl {
                   legate::PhysicalStore q_array,
                   legate::PhysicalStore r_array,
                   std::vector<comm::Communicator> comms,
-                  const legate::Domain& launch_domain) const
+                  const legate::Rect& launch_domain) const
   {
     using VAL = type_of<CODE>;
 
@@ -433,7 +433,7 @@ struct MpQRImpl {
                   legate::PhysicalStore q_array,
                   legate::PhysicalStore r_array,
                   std::vector<comm::Communicator> comms,
-                  const legate::Domain& launch_domain) const
+                  const legate::Rect& launch_domain) const
   {
     assert(false);
   }

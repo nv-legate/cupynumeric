@@ -30,9 +30,9 @@ using namespace legate;
 template <typename T, int32_t OUT_DIM>
 struct ScatterFunctorDense {
   T* out;
-  const Point<OUT_DIM> out_strides;
+  const NDPoint<OUT_DIM> out_strides;
   const T* src;
-  const Point<OUT_DIM>* indices;
+  const NDPoint<OUT_DIM>* indices;
 
   LEGATE_HOST_DEVICE void operator()(size_t tid) const
   {
@@ -44,9 +44,9 @@ template <typename T, int32_t OUT_DIM, int32_t SRC_DIM>
 struct ScatterFunctor {
   AccessorWO<T, OUT_DIM> out;
   AccessorRO<T, SRC_DIM> src;
-  AccessorRO<Point<OUT_DIM>, SRC_DIM> indices;
+  AccessorRO<NDPoint<OUT_DIM>, SRC_DIM> indices;
   Pitches<SRC_DIM - 1> pitches;
-  Point<SRC_DIM> lo;
+  NDPoint<SRC_DIM> lo;
 
   LEGATE_HOST_DEVICE void operator()(size_t tid) const
   {
@@ -70,7 +70,7 @@ struct ScatterImplBody {
 
     auto out_acc = output.write_accessor<T, OUT_DIM>();
     auto src_acc = source.read_accessor<T, SRC_DIM>();
-    auto idx_acc = indices.read_accessor<Point<OUT_DIM>, SRC_DIM>();
+    auto idx_acc = indices.read_accessor<NDPoint<OUT_DIM>, SRC_DIM>();
 
     Pitches<SRC_DIM - 1> src_pitches;
     size_t volume = src_pitches.flatten(src_rect);
@@ -89,7 +89,7 @@ struct ScatterImplBody {
 #endif
 
     if (dense) {
-      Point<OUT_DIM> out_strides;
+      NDPoint<OUT_DIM> out_strides;
       auto outptr = out_acc.ptr(out_rect, out_strides);
       auto srcptr = src_acc.ptr(src_rect);
       auto idxptr = idx_acc.ptr(idx_rect);

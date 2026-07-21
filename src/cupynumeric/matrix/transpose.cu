@@ -28,8 +28,8 @@ template <typename VAL>
 __global__ static void __launch_bounds__((TILE_DIM * BLOCK_ROWS), MIN_CTAS_PER_SM)
   transpose_2d_physical(const AccessorWO<VAL, 2> out,
                         const AccessorRO<VAL, 2> in,
-                        const Point<2> lo,
-                        const Point<2> hi)
+                        const NDPoint<2> lo,
+                        const NDPoint<2> hi)
 {
   __shared__ VAL tile[TILE_DIM][TILE_DIM + 1 /*avoid bank conflicts*/];
 
@@ -44,14 +44,14 @@ __global__ static void __launch_bounds__((TILE_DIM * BLOCK_ROWS), MIN_CTAS_PER_S
 // No overflow case
 #pragma unroll
       for (int i = 0; i < TILE_DIM; i += BLOCK_ROWS) {
-        tile[threadIdx.y + i][threadIdx.x] = in[lo + Point<2>(x + i, y)];
+        tile[threadIdx.y + i][threadIdx.x] = in[lo + NDPoint<2>(x + i, y)];
       }
     } else {
 // Overflow case
 #pragma unroll
       for (int i = 0; i < TILE_DIM; i += BLOCK_ROWS) {
         if ((lo[0] + x + i) <= hi[0]) {
-          tile[threadIdx.y + i][threadIdx.x] = in[lo + Point<2>(x + i, y)];
+          tile[threadIdx.y + i][threadIdx.x] = in[lo + NDPoint<2>(x + i, y)];
         }
       }
     }
@@ -70,14 +70,14 @@ __global__ static void __launch_bounds__((TILE_DIM * BLOCK_ROWS), MIN_CTAS_PER_S
 // No overflow case
 #pragma unroll
       for (int i = 0; i < TILE_DIM; i += BLOCK_ROWS) {
-        out[lo + Point<2>(x, y + i)] = tile[threadIdx.x][threadIdx.y + i];
+        out[lo + NDPoint<2>(x, y + i)] = tile[threadIdx.x][threadIdx.y + i];
       }
     } else {
 // Overflow case
 #pragma unroll
       for (int i = 0; i < TILE_DIM; i += BLOCK_ROWS) {
         if ((lo[1] + y + i) <= hi[1]) {
-          out[lo + Point<2>(x, y + i)] = tile[threadIdx.x][threadIdx.y + i];
+          out[lo + NDPoint<2>(x, y + i)] = tile[threadIdx.x][threadIdx.y + i];
         }
       }
     }
@@ -91,7 +91,7 @@ struct TransposeImplBody<VariantKind::GPU, CODE> {
 
   using VAL = type_of<CODE>;
 
-  void operator()(const Rect<2>& rect,
+  void operator()(const NDRect<2>& rect,
                   const AccessorWO<VAL, 2>& out,
                   const AccessorRO<VAL, 2>& in) const
   {

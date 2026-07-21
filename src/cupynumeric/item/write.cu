@@ -24,7 +24,7 @@ template <typename VAL, int DIM>
 static __global__ void __launch_bounds__(1, 1)
   write_value(const AccessorWO<VAL, 1> out, const AccessorRO<VAL, DIM> value)
 {
-  out[0] = value[Point<DIM>::zeroes()];
+  out[0] = value[NDPoint<DIM>::zeroes()];
 }
 
 template <typename VAL, int DIM>

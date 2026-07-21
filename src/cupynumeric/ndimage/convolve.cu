@@ -75,17 +75,17 @@ static __device__ int32_t get_boundary_index(const int32_t idx,
 
 template <int DIM_IDX, int DIM, typename VAL>
 struct FilterLoop {
-  static __device__ void run(const Point<DIM> output_point,
-                             const Rect<DIM> output_rect,
+  static __device__ void run(const NDPoint<DIM> output_point,
+                             const NDRect<DIM> output_rect,
                              const VAL* input,
-                             const Point<DIM> input_strides,
-                             const Rect<DIM> input_rect,
+                             const NDPoint<DIM> input_strides,
+                             const NDRect<DIM> input_rect,
                              const VAL* weights_base,
-                             const Point<DIM> weights_strides,
-                             const Rect<DIM> weights_rect,
+                             const NDPoint<DIM> weights_strides,
+                             const NDRect<DIM> weights_rect,
                              const CuPyNumericNdimageConvolveMode mode,
                              const VAL cval,
-                             const Point<DIM> origins,
+                             const NDPoint<DIM> origins,
                              const bool use_cval,
                              const bool correlate,
                              VAL& acc)
@@ -129,17 +129,17 @@ struct FilterLoop {
 
 template <int DIM, typename VAL>
 struct FilterLoop<DIM, DIM, VAL> {
-  static __device__ void run(const Point<DIM>,
-                             const Rect<DIM>,
+  static __device__ void run(const NDPoint<DIM>,
+                             const NDRect<DIM>,
                              const VAL* input,
-                             const Point<DIM>,
-                             const Rect<DIM>,
+                             const NDPoint<DIM>,
+                             const NDRect<DIM>,
                              const VAL* weights,
-                             const Point<DIM>,
-                             const Rect<DIM>,
+                             const NDPoint<DIM>,
+                             const NDRect<DIM>,
                              const CuPyNumericNdimageConvolveMode,
                              const VAL cval,
-                             const Point<DIM>,
+                             const NDPoint<DIM>,
                              const bool use_cval,
                              const bool,
                              VAL& acc)
@@ -152,20 +152,20 @@ struct FilterLoop<DIM, DIM, VAL> {
 template <typename VAL, int DIM>
 static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   batched_convolve_kernel(VAL* out,
-                          const Point<DIM> output_strides,
-                          const Rect<DIM> output_rect,
+                          const NDPoint<DIM> output_strides,
+                          const NDRect<DIM> output_rect,
                           const Pitches<DIM - 1> out_pitches,
                           const size_t output_volume,
-                          const Point<DIM> output_lo,
+                          const NDPoint<DIM> output_lo,
                           const VAL* input,
-                          const Point<DIM> input_strides,
-                          const Rect<DIM> input_rect,
+                          const NDPoint<DIM> input_strides,
+                          const NDRect<DIM> input_rect,
                           const VAL* weights,
-                          const Point<DIM> weights_strides,
-                          const Rect<DIM> weights_rect,
+                          const NDPoint<DIM> weights_strides,
+                          const NDRect<DIM> weights_rect,
                           const CuPyNumericNdimageConvolveMode mode,
                           const VAL cval,
-                          const Point<DIM> origins,
+                          const NDPoint<DIM> origins,
                           const bool use_cval,
                           const bool correlate)
 {
@@ -211,17 +211,17 @@ struct NdimageConvolveImplBody<VariantKind::GPU, VAL, DIM, false> {
   void operator()(AccessorWO<VAL, DIM> out,
                   AccessorRO<VAL, DIM> input,
                   AccessorRO<VAL, DIM> weights,
-                  const Rect<DIM>& input_rect,
-                  const Rect<DIM>& output_rect,
-                  const Rect<DIM>& weights_rect,
+                  const NDRect<DIM>& input_rect,
+                  const NDRect<DIM>& output_rect,
+                  const NDRect<DIM>& weights_rect,
                   CuPyNumericNdimageConvolveMode mode,
                   VAL cval,
-                  Point<DIM> origins) const
+                  NDPoint<DIM> origins) const
   {
     // Note: in order to re-use the batched kernel and reduce binary size,
     // we will add 2 fake dimensions to each of the input, weight, and output arrays.
-    auto expand_rect = [](const Rect<DIM>& rect) -> Rect<DIM + 2> {
-      Rect<DIM + 2> expanded;
+    auto expand_rect = [](const NDRect<DIM>& rect) -> NDRect<DIM + 2> {
+      NDRect<DIM + 2> expanded;
 
       expanded.lo[0] = 0;
       expanded.hi[0] = 0;
@@ -236,8 +236,8 @@ struct NdimageConvolveImplBody<VariantKind::GPU, VAL, DIM, false> {
 
     // Prepend 2 fake batch dimensions (stride 0) to a DIM-dimensional stride
     // point so it matches the expanded rects consumed by the batched kernel.
-    auto expand_strides = [](const Point<DIM>& strides) -> Point<DIM + 2> {
-      Point<DIM + 2> expanded;
+    auto expand_strides = [](const NDPoint<DIM>& strides) -> NDPoint<DIM + 2> {
+      NDPoint<DIM + 2> expanded;
 
       expanded[0] = 0;
       expanded[1] = 0;
@@ -250,21 +250,21 @@ struct NdimageConvolveImplBody<VariantKind::GPU, VAL, DIM, false> {
     // Get the input pointer with respect to the output rect because
     // we would like to get the pointer to be aligned to the output rect.
     // Offset indexing in convolve_kernel will handle indexing into the bloated regions.
-    Point<DIM> input_dim_strides;
+    NDPoint<DIM> input_dim_strides;
     const auto input_ptr     = input.ptr(input_rect, input_dim_strides);
     const auto input_strides = expand_strides(input_dim_strides);
 
-    Point<DIM> weights_dim_strides;
+    NDPoint<DIM> weights_dim_strides;
     const auto weights_ptr     = weights.ptr(weights_rect, weights_dim_strides);
     const auto weights_strides = expand_strides(weights_dim_strides);
 
-    Point<DIM> output_dim_strides;
+    NDPoint<DIM> output_dim_strides;
     const auto output_ptr     = out.ptr(output_rect, output_dim_strides);
     const auto output_strides = expand_strides(output_dim_strides);
 
-    Rect<DIM + 2> expanded_input_rect   = expand_rect(input_rect);
-    Rect<DIM + 2> expanded_weights_rect = expand_rect(weights_rect);
-    Rect<DIM + 2> expanded_output_rect  = expand_rect(output_rect);
+    NDRect<DIM + 2> expanded_input_rect   = expand_rect(input_rect);
+    NDRect<DIM + 2> expanded_weights_rect = expand_rect(weights_rect);
+    NDRect<DIM + 2> expanded_output_rect  = expand_rect(output_rect);
 
     Pitches<DIM + 1> output_pitches;
     const size_t output_volume = output_pitches.flatten(expanded_output_rect);
@@ -273,7 +273,7 @@ struct NdimageConvolveImplBody<VariantKind::GPU, VAL, DIM, false> {
     const auto stream       = context.get_task_stream();
 
     // Expand out the origins point to include 2 dummy batch dimensions
-    Point<DIM + 2> expanded_origins;
+    NDPoint<DIM + 2> expanded_origins;
 
     expanded_origins[0] = 0;
     expanded_origins[1] = 0;
@@ -311,20 +311,20 @@ struct NdimageConvolveImplBody<VariantKind::GPU, VAL, DIM, true> {
   void operator()(AccessorWO<VAL, DIM> out,
                   AccessorRO<VAL, DIM> input,
                   AccessorRO<VAL, DIM> weights,
-                  const Rect<DIM>& input_rect,
-                  const Rect<DIM>& output_rect,
-                  const Rect<DIM>& weights_rect,
+                  const NDRect<DIM>& input_rect,
+                  const NDRect<DIM>& output_rect,
+                  const NDRect<DIM>& weights_rect,
                   CuPyNumericNdimageConvolveMode mode,
                   VAL cval,
-                  Point<DIM> origins) const
+                  NDPoint<DIM> origins) const
   {
-    Point<DIM> input_strides;
+    NDPoint<DIM> input_strides;
     const auto input_ptr = input.ptr(input_rect, input_strides);
 
-    Point<DIM> weights_strides;
+    NDPoint<DIM> weights_strides;
     const auto weights_ptr = weights.ptr(weights_rect, weights_strides);
 
-    Point<DIM> output_strides;
+    NDPoint<DIM> output_strides;
     const auto output_ptr = out.ptr(output_rect, output_strides);
 
     Pitches<DIM - 1> output_pitches;

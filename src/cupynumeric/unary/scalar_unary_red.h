@@ -26,7 +26,7 @@ struct ScalarUnaryRedArgs {
   legate::PhysicalStore in;
   legate::PhysicalStore where;
   UnaryRedCode op_code;
-  legate::DomainPoint shape;
+  legate::Point shape;
   std::vector<legate::Scalar> args;
 };
 

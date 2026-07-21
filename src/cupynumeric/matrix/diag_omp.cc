@@ -32,7 +32,7 @@ struct DiagImplBody<VariantKind::OMP, CODE, DIM, true> {
                   const AccessorRO<VAL, DIM>& in,
                   const coord_t& start,
                   const Pitches<DIM - 1>& m_pitches,
-                  const Rect<DIM>& m_shape,
+                  const NDRect<DIM>& m_shape,
                   const size_t naxes,
                   const coord_t distance) const
   {
@@ -47,8 +47,8 @@ struct DiagImplBody<VariantKind::OMP, CODE, DIM, true> {
     const size_t volume = m_shape.volume();
 #pragma omp parallel for schedule(static)
     for (size_t idx = 0; idx < volume; idx += skip_size) {
-      Point<DIM> in_p  = m_pitches.unflatten(idx, m_shape.lo);
-      Point<DIM> out_p = in_p;
+      NDPoint<DIM> in_p  = m_pitches.unflatten(idx, m_shape.lo);
+      NDPoint<DIM> out_p = in_p;
       for (coord_t d = 0; d < distance; ++d) {
         for (size_t i = DIM - naxes; i < DIM; i++) {
           in_p[i]  = start + d;
@@ -71,13 +71,13 @@ struct DiagImplBody<VariantKind::OMP, CODE, 2, false> {
 
   void operator()(const AccessorRO<VAL, 2>& in,
                   const AccessorRW<VAL, 2>& out,
-                  const Point<2>& start,
+                  const NDPoint<2>& start,
                   const coord_t distance)
   {
 #pragma omp parallel for schedule(static)
     for (coord_t idx = 0; idx < distance; idx++) {
-      Point<2> in_p(start[0] + idx, start[1] + idx);
-      Point<2> out_p(start[0] + idx, start[1] + idx);
+      NDPoint<2> in_p(start[0] + idx, start[1] + idx);
+      NDPoint<2> out_p(start[0] + idx, start[1] + idx);
       out[out_p] = in[in_p];
     }
   }

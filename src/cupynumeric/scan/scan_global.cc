@@ -36,10 +36,10 @@ struct ScanGlobalImplBody<VariantKind::CPU, OP_CODE, CODE, DIM> {
                   const AccessorRW<VAL, DIM>& out,
                   const AccessorRO<VAL, DIM>& sum_vals,
                   const Pitches<DIM - 1>& out_pitches,
-                  const Rect<DIM>& out_rect,
+                  const NDRect<DIM>& out_rect,
                   const Pitches<DIM - 1>& sum_vals_pitches,
-                  const Rect<DIM>& sum_vals_rect,
-                  const DomainPoint& partition_index) const
+                  const NDRect<DIM>& sum_vals_rect,
+                  const Point& partition_index) const
   {
     auto outptr = out.ptr(out_rect.lo);
     auto volume = out_rect.volume();

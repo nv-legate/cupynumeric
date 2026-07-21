@@ -25,7 +25,7 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   choose_kernel(const AccessorWO<VAL, DIM> out,
                 const AccessorRO<int64_t, DIM> index_arr,
                 const Buffer<AccessorRO<VAL, DIM>, 1> choices,
-                const Rect<DIM> rect,
+                const NDRect<DIM> rect,
                 const Pitches<DIM - 1> pitches,
                 int volume)
 {
@@ -59,7 +59,7 @@ struct ChooseImplBody<VariantKind::GPU, CODE, DIM> {
   void operator()(const AccessorWO<VAL, DIM>& out,
                   const AccessorRO<int64_t, DIM>& index_arr,
                   const std::vector<AccessorRO<VAL, DIM>>& choices,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   const Pitches<DIM - 1>& pitches,
                   bool dense) const
   {

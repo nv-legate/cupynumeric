@@ -40,7 +40,7 @@ std::stringstream& print_value(std::stringstream& ss, T value)
 template <typename T, int32_t DIM>
 std::string to_string(legate::AccessorRO<T, DIM> acc,
                       const std::vector<uint64_t>& shape,
-                      legate::Rect<DIM> rect)
+                      legate::NDRect<DIM> rect)
 {
   std::stringstream ss;
   auto size = static_cast<int32_t>(shape.size());
@@ -101,7 +101,7 @@ template <typename T, int32_t DIM>
 void check_array_eq(legate::AccessorRO<T, DIM> acc,
                     const T* values_ptr,
                     const std::vector<uint64_t>& shape,
-                    legate::Rect<DIM> rect)
+                    legate::NDRect<DIM> rect)
 {
   auto index = 0;
   for (legate::PointInRectIterator<DIM> itr(rect, false); itr.valid(); ++itr) {
@@ -133,7 +133,7 @@ template <typename T, int32_t DIM>
 struct print_fn {
   void operator()(legate::AccessorRO<T, DIM> acc,
                   const std::vector<uint64_t>& shape,
-                  legate::Rect<DIM> rect)
+                  legate::NDRect<DIM> rect)
   {
     std::cerr << to_string<T, DIM>(acc, shape, rect) << std::endl;
   }
@@ -144,7 +144,7 @@ struct check_array_eq_fn {
   void operator()(legate::AccessorRO<T, DIM> acc,
                   const T* values_ptr,
                   const std::vector<uint64_t>& shape,
-                  legate::Rect<DIM> rect)
+                  legate::NDRect<DIM> rect)
   {
     check_array_eq<T, DIM>(acc, values_ptr, shape, rect);
   }
@@ -152,7 +152,7 @@ struct check_array_eq_fn {
 
 template <typename T, int32_t DIM>
 struct assign_array_fn {
-  void operator()(legate::AccessorWO<T, DIM> acc, const T* values_ptr, legate::Rect<DIM> rect)
+  void operator()(legate::AccessorWO<T, DIM> acc, const T* values_ptr, legate::NDRect<DIM> rect)
   {
     auto index = 0;
     for (legate::PointInRectIterator<DIM> itr(rect, false); itr.valid(); ++itr) {
@@ -163,7 +163,7 @@ struct assign_array_fn {
 
 template <typename T, int32_t DIM>
 struct copy_array_fn {
-  void operator()(legate::AccessorRO<T, DIM> acc, T* values_ptr, legate::Rect<DIM> rect)
+  void operator()(legate::AccessorRO<T, DIM> acc, T* values_ptr, legate::NDRect<DIM> rect)
   {
     auto index = 0;
     for (legate::PointInRectIterator<DIM> itr(rect, false); itr.valid(); ++itr) {

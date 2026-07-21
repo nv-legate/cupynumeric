@@ -31,7 +31,7 @@ struct NonzeroImplBody<VariantKind::CPU, CODE, DIM> {
   void operator()(std::vector<Array>& outputs,
                   const AccessorRO<VAL, DIM>& in,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   const size_t volume)
   {
     int64_t size = 0;
@@ -43,7 +43,7 @@ struct NonzeroImplBody<VariantKind::CPU, CODE, DIM> {
 
     std::vector<Buffer<int64_t>> results;
     for (auto& output : outputs) {
-      results.push_back(output.create_output_buffer<int64_t, 1>(Point<1>(size), true));
+      results.push_back(output.create_output_buffer<int64_t, 1>(NDPoint<1>(size), true));
     }
 
     int64_t out_idx = 0;

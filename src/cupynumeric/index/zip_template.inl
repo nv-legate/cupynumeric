@@ -41,7 +41,7 @@ struct ZipImpl {
   {
     using VAL     = int64_t;
     auto out_rect = args.out.shape<DIM>();
-    auto out      = args.out.write_accessor<Point<N>, DIM>(out_rect);
+    auto out      = args.out.write_accessor<NDPoint<N>, DIM>(out_rect);
     Pitches<DIM - 1> pitches;
     size_t volume = pitches.flatten(out_rect);
     if (volume == 0) {
@@ -76,7 +76,7 @@ template <VariantKind KIND>
 static void zip_template(TaskContext& context)
 {
   // Here `N` is the number of dimensions of the input array and the number
-  // of dimensions of the Point<N> field
+  // of dimensions of the NDPoint<N> field
   // key_dim - is the number of dimensions of the index arrays before
   // they were broadcasted to the shape of the input array (shape of
   // all index arrays should be the same))
@@ -101,7 +101,7 @@ static void zip_template(TaskContext& context)
   int64_t N           = context.scalar(0).value<int64_t>();
   int64_t key_dim     = context.scalar(1).value<int64_t>();
   int64_t start_index = context.scalar(2).value<int64_t>();
-  auto shape          = context.scalar(3).value<DomainPoint>();
+  auto shape          = context.scalar(3).value<Point>();
   bool check_bounds   = context.scalar(4).value<bool>();
   std::vector<legate::PhysicalStore> inputs;
   for (auto& input : context.inputs()) {
@@ -123,11 +123,11 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
                             const Buffer<AccessorRO<int64_t, DIM>, 1> index_arrays,
                             const int64_t volume,
                             const int64_t iters,
-                            const Rect<DIM> rect,
+                            const NDRect<DIM> rect,
                             const Pitches<DIM - 1> pitches,
                             const int64_t narrays,
                             const int64_t start_index,
-                            const Point<N> shape)
+                            const NDPoint<N> shape)
 {
   bool value = false;
   for (size_t i = 0; i < iters; ++i) {
@@ -153,19 +153,19 @@ template <int DIM, int N>
 inline void check_index_arrays_out_of_bounds(
   const Buffer<AccessorRO<int64_t, DIM>, 1>& index_arrays,
   const int64_t volume,
-  const Rect<DIM>& rect,
+  const NDRect<DIM>& rect,
   const Pitches<DIM - 1>& pitches,
   const int64_t narrays,
   const int64_t start_index,
-  const DomainPoint& shape,
+  const Point& shape,
   cudaStream_t stream)
 {
   const size_t blocks     = (volume + THREADS_PER_BLOCK - 1) / THREADS_PER_BLOCK;
   const size_t shmem_size = THREADS_PER_BLOCK / 32 * sizeof(bool);
 
-  // DomainPoint::operator[] is host-only, so materialize a device-friendly
-  // Point<N> (the indexed array's dimensionality) to index inside the kernel.
-  const Point<N> shape_point = shape;
+  // Point::operator[] is host-only, so materialize a device-friendly
+  // NDPoint<N> (the indexed array's dimensionality) to index inside the kernel.
+  const NDPoint<N> shape_point = shape;
 
   DeviceScalarReductionBuffer<SumReduction<bool>> out_of_bounds(stream);
   if (blocks >= MAX_REDUCTION_CTAS) {

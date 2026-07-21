@@ -34,7 +34,7 @@ struct ConvertImplBody<VariantKind::OMP, NAN_OP, DST_TYPE, SRC_TYPE, DIM> {
                   AccessorWO<DST, DIM> out,
                   AccessorRO<SRC, DIM> in,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   bool dense) const
   {
     const size_t volume = rect.volume();

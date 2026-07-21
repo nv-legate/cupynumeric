@@ -33,7 +33,7 @@ struct TransposeImplBody<VariantKind::CPU, CODE> {
 
   using VAL = type_of<CODE>;
 
-  void operator()(const Rect<2>& rect,
+  void operator()(const NDRect<2>& rect,
                   const AccessorWO<VAL, 2>& out,
                   const AccessorRO<VAL, 2>& in) const
   {
@@ -44,7 +44,7 @@ struct TransposeImplBody<VariantKind::CPU, CODE> {
         const auto max_j2 = ((j1 + BF) <= rect.hi[1]) ? j1 + BF : rect.hi[1];
         for (auto i2 = i1; i2 <= max_i2; i2++) {
           for (auto j2 = j1; j2 <= max_j2; j2++) {
-            out[Point<2>(i2, j2)] = in[Point<2>(i2, j2)];
+            out[NDPoint<2>(i2, j2)] = in[NDPoint<2>(i2, j2)];
           }
         }
       }

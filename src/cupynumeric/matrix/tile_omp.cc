@@ -26,10 +26,10 @@ struct TileImplBody<VariantKind::OMP, VAL, OUT_DIM, IN_DIM> {
   TaskContext context;
   explicit TileImplBody(TaskContext context) : context(context) {}
 
-  void operator()(const Rect<OUT_DIM>& out_rect,
+  void operator()(const NDRect<OUT_DIM>& out_rect,
                   const Pitches<OUT_DIM - 1>& out_pitches,
                   size_t out_volume,
-                  const Point<IN_DIM>& in_strides,
+                  const NDPoint<IN_DIM>& in_strides,
                   const AccessorWO<VAL, OUT_DIM>& out,
                   const AccessorRO<VAL, IN_DIM>& in) const
   {

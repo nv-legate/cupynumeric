@@ -19,7 +19,7 @@
 #include "cupynumeric/index/zipscatter.h"
 // `zip_common.inl` provides `is_dense_row_major`, `Sparse/DenseIndexLoader`,
 // and `build_source_point`, all shared with the gather path because scatter
-// computes the same Point<N> from index arrays — only the read/write
+// computes the same NDPoint<N> from index arrays — only the read/write
 // direction differs.
 #include "cupynumeric/index/zip_common.inl"
 #include "cupynumeric/pitches.h"
@@ -48,7 +48,7 @@ static void zipscatter_template(TaskContext& context)
 {
   int64_t key_dim     = context.scalar(0).value<int64_t>();
   int64_t start_index = context.scalar(1).value<int64_t>();
-  auto shape          = context.scalar(2).value<DomainPoint>();
+  auto shape          = context.scalar(2).value<Point>();
   bool check_bounds   = context.scalar(3).value<bool>();
 
   // Inputs layout (matches `_issue_zipscatter_task` in deferred.py):

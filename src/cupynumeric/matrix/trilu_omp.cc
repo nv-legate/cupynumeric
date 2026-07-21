@@ -32,7 +32,7 @@ struct TriluImplBody<VariantKind::OMP, CODE, DIM, LOWER> {
   void operator()(const AccessorWO<VAL, DIM>& out,
                   const AccessorRO<VAL, DIM>& in,
                   const Pitches<DIM - 1, C_ORDER>& pitches,
-                  const Point<DIM>& lo,
+                  const NDPoint<DIM>& lo,
                   size_t volume,
                   int32_t k) const
   {

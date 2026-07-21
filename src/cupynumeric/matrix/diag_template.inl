@@ -71,25 +71,25 @@ struct DiagImpl {
       // Solve for the start
       // y = x
       // x >= shape.lo[0]
-      const Point<2> start1(shape.lo[0], shape.lo[0]);
+      const NDPoint<2> start1(shape.lo[0], shape.lo[0]);
       // y >= shape.lo[1]
-      const Point<2> start2(shape.lo[1], shape.lo[1]);
+      const NDPoint<2> start2(shape.lo[1], shape.lo[1]);
       // See if our shape intersects with the diagonal
       if (!shape.contains(start1) && !shape.contains(start2)) {
         return;
       }
 
       // Pick whichever one fits in our rect
-      const Point<2> start = shape.contains(start1) ? start1 : start2;
+      const NDPoint<2> start = shape.contains(start1) ? start1 : start2;
       // Now do the same thing for the end
       // x <= shape.hi[0]
-      const Point<2> stop1(shape.hi[0], shape.hi[0]);
+      const NDPoint<2> stop1(shape.hi[0], shape.hi[0]);
       // y <= shape.hi[1]
-      const Point<2> stop2(shape.hi[1], shape.hi[1]);
+      const NDPoint<2> stop2(shape.hi[1], shape.hi[1]);
 #ifdef DEBUG_CUPYNUMERIC
       assert(shape.contains(stop1) || shape.contains(stop2));
 #endif
-      const Point<2> stop = shape.contains(stop1) ? stop1 : stop2;
+      const NDPoint<2> stop = shape.contains(stop1) ? stop1 : stop2;
       // Walk the path from the stop to the start
       const coord_t distance = (stop[0] - start[0]) + 1;
 #ifdef DEBUG_CUPYNUMERIC

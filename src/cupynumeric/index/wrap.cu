@@ -47,13 +47,13 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
 
 template <int DIM, typename IND>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
-  wrap_kernel(const AccessorWO<Point<DIM>, 1> out,
+  wrap_kernel(const AccessorWO<NDPoint<DIM>, 1> out,
               const int64_t start,
               const int64_t volume,
               const Pitches<0> pitches_out,
-              const Point<1> out_lo,
+              const NDPoint<1> out_lo,
               const Pitches<DIM - 1> pitches_base,
-              const Point<DIM> base_lo,
+              const NDPoint<DIM> base_lo,
               const size_t volume_base,
               const IND indices)
 {
@@ -69,11 +69,11 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
 
 template <int DIM, typename IND>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
-  wrap_kernel_dense(Point<DIM>* out,
+  wrap_kernel_dense(NDPoint<DIM>* out,
                     const int64_t start,
                     const int64_t volume,
                     const Pitches<DIM - 1> pitches_base,
-                    const Point<DIM> base_lo,
+                    const NDPoint<DIM> base_lo,
                     const size_t volume_base,
                     const IND indices)
 {
@@ -127,11 +127,11 @@ struct WrapImplBody<VariantKind::GPU, DIM> {
   explicit WrapImplBody(TaskContext context) : context(context) {}
 
   template <typename IND>
-  void operator()(const AccessorWO<Point<DIM>, 1>& out,
+  void operator()(const AccessorWO<NDPoint<DIM>, 1>& out,
                   const Pitches<0>& pitches_out,
-                  const Rect<1>& rect_out,
+                  const NDRect<1>& rect_out,
                   const Pitches<DIM - 1>& pitches_base,
-                  const Rect<DIM>& rect_base,
+                  const NDRect<DIM>& rect_base,
                   const bool dense,
                   const bool check_bounds,
                   const IND& indices) const

@@ -47,13 +47,13 @@ struct UniqueReduceImpl {
       auto shape = input_arr.shape<1>();
       res_size += shape.hi[0] - shape.lo[0] + 1;
     }
-    auto result  = output.create_output_buffer<VAL, 1>(Point<1>(res_size));
+    auto result  = output.create_output_buffer<VAL, 1>(NDPoint<1>(res_size));
     VAL* res_ptr = result.ptr(0);
 
     size_t offset = 0;
     for (auto& input_arr : input_arrs) {
       size_t strides[1];
-      Rect<1> shape     = input_arr.shape<1>();
+      NDRect<1> shape   = input_arr.shape<1>();
       size_t volume     = shape.volume();
       const VAL* in_ptr = input_arr.read_accessor<VAL, 1>(shape).ptr(shape, strides);
       assert(shape.volume() <= 1 || strides[0] == 1);
@@ -64,7 +64,7 @@ struct UniqueReduceImpl {
 
     thrust::sort(exe_pol, res_ptr, res_ptr + res_size);
     VAL* actual_end = thrust::unique(exe_pol, res_ptr, res_ptr + res_size);
-    output.bind_data(result, Point<1>(actual_end - res_ptr));
+    output.bind_data(result, NDPoint<1>(actual_end - res_ptr));
   }
 };
 

@@ -37,7 +37,7 @@ template <VariantKind KIND, typename VAL, int DIM>
 struct NdimageFourierGaussianImplBody;
 
 template <int DIM>
-LEGATE_HOST_DEVICE inline double fft_frequency(const Point<DIM>& p, int dim, int64_t extent)
+LEGATE_HOST_DEVICE inline double fft_frequency(const NDPoint<DIM>& p, int dim, int64_t extent)
 {
   // Convert tile point to global array index. If rect.lo is 0 this is a no-op;
   // if a partition is offset, this avoids using an absolute Legion coordinate
@@ -49,8 +49,8 @@ LEGATE_HOST_DEVICE inline double fft_frequency(const Point<DIM>& p, int dim, int
 }
 
 template <int DIM>
-LEGATE_HOST_DEVICE inline double fourier_gaussian_factor(const Point<DIM>& p,
-                                                         const Rect<DIM>& rect,
+LEGATE_HOST_DEVICE inline double fourier_gaussian_factor(const NDPoint<DIM>& p,
+                                                         const NDRect<DIM>& rect,
                                                          const NdimageFourierGaussianParams params)
 {
   double factor = 1.0;

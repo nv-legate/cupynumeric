@@ -33,7 +33,7 @@ struct ConvolveArgs {
   legate::PhysicalStore out{nullptr};
   legate::PhysicalStore filter{nullptr};
   std::vector<legate::PhysicalStore> inputs;
-  legate::Domain root_domain;
+  legate::Rect root_domain;
   CuPyNumericConvolveMethod method;
 };
 

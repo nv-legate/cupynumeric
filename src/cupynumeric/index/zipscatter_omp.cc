@@ -38,10 +38,10 @@ struct ZipScatterImplBody<VariantKind::OMP, DIM, N> {
     auto out_acc  = args.out.write_accessor<char, N>(out_rect);
     auto src_acc  = args.source.read_accessor<char, DIM>(src_rect);
 
-    Point<N> out_bstrides;
+    NDPoint<N> out_bstrides;
     char* out_bytes = reinterpret_cast<char*>(out_acc.ptr(out_rect, out_bstrides));
 
-    Point<DIM> src_bstrides;
+    NDPoint<DIM> src_bstrides;
     const char* src_bytes = reinterpret_cast<const char*>(src_acc.ptr(src_rect, src_bstrides));
 
     Pitches<DIM - 1> pitches;
@@ -85,8 +85,8 @@ struct ZipScatterImplBody<VariantKind::OMP, DIM, N> {
       }
       return pair.first;
     };
-    const int64_t narrays   = index_arrays.size();
-    const Point<N> shape_pt = args.shape;
+    const int64_t narrays     = index_arrays.size();
+    const NDPoint<N> shape_pt = args.shape;
 
     if (out_dense && indices_dense && source_dense) {
       std::vector<const int64_t*> index_ptrs;
@@ -99,7 +99,7 @@ struct ZipScatterImplBody<VariantKind::OMP, DIM, N> {
       const auto loader = DenseLoader{index_ptrs};
 #pragma omp parallel for schedule(static)
       for (size_t idx = 0; idx < volume; ++idx) {
-        Point<DIM> p{};
+        NDPoint<DIM> p{};
         if (narrays != N) {
           p = pitches.unflatten(idx, src_rect.lo);
         }

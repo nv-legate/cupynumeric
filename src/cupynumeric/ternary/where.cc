@@ -33,7 +33,7 @@ struct WhereImplBody<VariantKind::CPU, CODE, DIM> {
                   AccessorRO<VAL, DIM> in1,
                   AccessorRO<VAL, DIM> in2,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   bool dense) const
   {
     const size_t volume = rect.volume();

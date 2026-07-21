@@ -54,18 +54,18 @@ using namespace cupynumeric::detail;
 template <Type::Code CODE, int DIM_partition, int DIM_local>
 void global_all2all_scatter(TaskContext& context,
                             AccessorRO<type_of<CODE>, DIM_local> source_acc,
-                            AccessorRO<legate::Point<DIM_partition>, DIM_local> index_acc,
+                            AccessorRO<legate::NDPoint<DIM_partition>, DIM_local> index_acc,
                             AccessorRW<type_of<CODE>, DIM_partition> output_acc,
-                            const legate::Rect<DIM_local>& source_rect,
-                            const legate::Rect<DIM_local>& index_rect,
-                            const legate::Rect<DIM_partition>& output_rect,
+                            const legate::NDRect<DIM_local>& source_rect,
+                            const legate::NDRect<DIM_local>& index_rect,
+                            const legate::NDRect<DIM_partition>& output_rect,
                             size_t num_requests,
                             size_t max_staging_bytes,
                             ncclComm_t* nccl_comm,
                             cudaStream_t stream)
 {
   using VAL           = type_of<CODE>;
-  using INDEX_VAL     = legate::Point<DIM_partition>;
+  using INDEX_VAL     = legate::NDPoint<DIM_partition>;
   const int num_ranks = static_cast<int>(context.get_launch_domain().volume());
 
   StoreView<AccessMode::Read, INDEX_VAL, DIM_local> index_view(index_acc, index_rect);
@@ -169,7 +169,7 @@ void global_all2all_scatter(TaskContext& context,
 template <Type::Code CODE, int32_t DIM_partition, int32_t DIM_local>
 struct All2AllScatterGPUBody {
   using VAL       = type_of<CODE>;
-  using INDEX_VAL = legate::Point<DIM_partition>;
+  using INDEX_VAL = legate::NDPoint<DIM_partition>;
 
   void operator()(TaskContext& context,
                   const legate::PhysicalStore& source_array,

@@ -61,7 +61,7 @@ struct TakeImplBody {
     Indices ind;
     ResultArray res;
     Pitches<DIM - 1> pitches;
-    Point<DIM> lo;
+    NDPoint<DIM> lo;
     int8_t axis;
     int64_t m;
     size_t axis_pitch;
@@ -92,7 +92,7 @@ struct TakeImplBody {
                   const SourceArray& src,
                   const Indices& ind,
                   const ResultArray& res,
-                  const Rect<DIM>& shape,
+                  const NDRect<DIM>& shape,
                   const int8_t axis,
                   const coord_t m,
                   const size_t axis_pitch,
@@ -136,8 +136,8 @@ struct TakeImpl {
     auto ind       = args.ind.read_accessor<int64_t, DIM>();
     auto res       = args.res.write_accessor<VAL, DIM>();
 
-    Point<DIM> work_lo;
-    Point<DIM> work_hi;
+    NDPoint<DIM> work_lo;
+    NDPoint<DIM> work_hi;
 
     for (size_t d = 0; d < DIM; d++) {
       work_lo[d] = std::max(src_shape.lo[d], std::max(ind_shape.lo[d], res_shape.lo[d]));
@@ -149,7 +149,7 @@ struct TakeImpl {
     auto m             = work_hi[args.axis] + 1 - work_lo[args.axis];
     work_lo[args.axis] = 0;
     work_hi[args.axis] = 0;
-    Rect<DIM> work_shape{work_lo, work_hi};
+    NDRect<DIM> work_shape{work_lo, work_hi};
 
     // see NOTE in TakeFunctor(): the kernel is significantly faster on the GPU if we
     // precompute the pitch on the axis of interest

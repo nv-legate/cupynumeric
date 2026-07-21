@@ -28,7 +28,7 @@ struct MGridImplBody<VariantKind::CPU, VAL, DIM> {
 
   void operator()(const AccessorWO<VAL, DIM>& out,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   const std::array<VAL, DIM - 1>& starts,
                   const std::array<VAL, DIM - 1>& steps) const
   {

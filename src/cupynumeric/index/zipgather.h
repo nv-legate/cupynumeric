@@ -29,7 +29,7 @@ struct ZipGatherArgs {
   std::vector<legate::PhysicalStore> inputs;
   const int64_t key_dim;
   const int64_t start_index;
-  const legate::DomainPoint shape;
+  const legate::Point shape;
   const bool check_bounds;
 };
 

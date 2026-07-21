@@ -927,9 +927,9 @@ void sample_sort_nd(
     merge_buffer.segments.destroy();
     if (argsort) {
       merge_buffer.values.destroy();
-      output_array_unbound.bind_data(merge_buffer.indices, Point<1>(merge_buffer.size));
+      output_array_unbound.bind_data(merge_buffer.indices, NDPoint<1>(merge_buffer.size));
     } else {
-      output_array_unbound.bind_data(merge_buffer.values, Point<1>(merge_buffer.size));
+      output_array_unbound.bind_data(merge_buffer.values, NDPoint<1>(merge_buffer.size));
     }
   }
 }
@@ -942,7 +942,7 @@ struct SortImplBodyCpu {
   void operator()(legate::PhysicalStore input_array,
                   legate::PhysicalStore output_array,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   const size_t volume,
                   const size_t segment_size_l,
                   const size_t segment_size_g,
@@ -1061,9 +1061,9 @@ struct SortImplBodyCpu {
         // edge case where we have an unbound store but only 1 CPU was assigned with the task
         if (argsort) {
           local_sorted.values.destroy();
-          output_array.bind_data(local_sorted.indices, Point<1>(local_sorted.size));
+          output_array.bind_data(local_sorted.indices, NDPoint<1>(local_sorted.size));
         } else {
-          output_array.bind_data(local_sorted.values, Point<1>(local_sorted.size));
+          output_array.bind_data(local_sorted.values, NDPoint<1>(local_sorted.size));
         }
       }
     } else if (argsort) {

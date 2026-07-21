@@ -30,7 +30,7 @@ struct FillImplBody<VariantKind::CPU, VAL, DIM> {
                   bool /*host_fill_value*/,
                   const VAL* in,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   bool dense) const
   {
     auto fill_value = *in;

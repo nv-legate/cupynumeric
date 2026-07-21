@@ -29,7 +29,7 @@ struct NdimageFourierGaussianImplBody<VariantKind::CPU, VAL, DIM> {
 
   void operator()(AccessorWO<VAL, DIM> output,
                   AccessorRO<VAL, DIM> input,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   const NdimageFourierGaussianParams params) const
   {
     for (auto&& p : rect.iterate()) {

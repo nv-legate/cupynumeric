@@ -32,7 +32,7 @@ struct RepeatImplBody<VariantKind::CPU, CODE, DIM> {
                   const AccessorRO<VAL, DIM>& in,
                   const int64_t repeats,
                   const int32_t axis,
-                  const Rect<DIM>& in_rect) const
+                  const NDRect<DIM>& in_rect) const
   {
     auto out_rect = out_array.shape<DIM>();
     auto out      = out_array.write_accessor<VAL, DIM>(out_rect);
@@ -51,11 +51,11 @@ struct RepeatImplBody<VariantKind::CPU, CODE, DIM> {
                   const AccessorRO<VAL, 1>& in,
                   const AccessorRO<int64_t, 1>& repeats,
                   const int32_t axis,
-                  const Rect<1>& in_rect) const
+                  const NDRect<1>& in_rect) const
   {
     Pitches<0> in_pitches;
     auto volume = in_pitches.flatten(in_rect);
-    Point<1> extents(0);
+    NDPoint<1> extents(0);
     for (size_t idx = 0; idx < volume; ++idx) {
       auto point = in_pitches.unflatten(idx, in_rect.lo);
       extents[0] += repeats[point];
@@ -77,7 +77,7 @@ struct RepeatImplBody<VariantKind::CPU, CODE, DIM> {
                   const AccessorRO<VAL, _DIM>& in,
                   const AccessorRO<int64_t, _DIM>& repeats,
                   const int32_t axis,
-                  const Rect<_DIM>& in_rect) const
+                  const NDRect<_DIM>& in_rect) const
   {
     int64_t sum  = 0;
     auto p       = in_rect.lo;
@@ -90,8 +90,8 @@ struct RepeatImplBody<VariantKind::CPU, CODE, DIM> {
       sum += repeats[p];
     }
 
-    Point<DIM> extents = in_rect.hi - in_rect.lo + Point<DIM>::ones();
-    extents[axis]      = sum;
+    NDPoint<DIM> extents = in_rect.hi - in_rect.lo + NDPoint<DIM>::ones();
+    extents[axis]        = sum;
 
     auto out = out_array.create_output_buffer<VAL, DIM>(extents, true);
 

@@ -46,7 +46,7 @@ struct ArgWhereImpl {
       // Create empty output with correct shape (0, actual_ndim) to match NumPy behavior
       // Use actual_ndim instead of DIM to handle scalars correctly
       [[maybe_unused]] auto out =
-        args.out.create_output_buffer<int64_t, 2>(Point<2>(0, args.actual_ndim), true);
+        args.out.create_output_buffer<int64_t, 2>(NDPoint<2>(0, args.actual_ndim), true);
       return;
     }
 

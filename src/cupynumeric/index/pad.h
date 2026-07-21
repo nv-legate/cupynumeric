@@ -43,8 +43,8 @@ namespace detail {
 template <int DIM>
 inline void compute_center_bounds(const legate::Span<const std::pair<int64_t, int64_t>>& pad_width,
                                   const legate::Span<const int64_t>& inner_shape,
-                                  legate::Point<DIM>& center_lo_global,
-                                  legate::Point<DIM>& center_hi_global)
+                                  legate::NDPoint<DIM>& center_lo_global,
+                                  legate::NDPoint<DIM>& center_hi_global)
 {
   // Convert pad widths and inner shape into the global coordinates of the
   // unpadded region. Each output point inside these bounds belongs to the
@@ -57,11 +57,11 @@ inline void compute_center_bounds(const legate::Span<const std::pair<int64_t, in
 }
 
 template <int DIM>
-inline bool intersect_center_with_tile(const legate::Point<DIM>& center_lo_global,
-                                       const legate::Point<DIM>& center_hi_global,
-                                       const legate::Rect<DIM>& output_rect,
-                                       legate::Point<DIM>& center_lo_tile,
-                                       legate::Point<DIM>& center_hi_tile)
+inline bool intersect_center_with_tile(const legate::NDPoint<DIM>& center_lo_global,
+                                       const legate::NDPoint<DIM>& center_hi_global,
+                                       const legate::NDRect<DIM>& output_rect,
+                                       legate::NDPoint<DIM>& center_lo_tile,
+                                       legate::NDPoint<DIM>& center_hi_tile)
 {
   // Intersect the global center bounds with a tile's rectangle to determine
   // whether the tile contains any part of the original data. Tiles consisting
@@ -108,21 +108,21 @@ template <int DIM, typename VAL>
 struct ConstantPadPointFunctor {
   legate::AccessorRW<VAL, DIM> output;
   legate::AccessorRO<VAL, 1> const_acc;
-  legate::Point<DIM> center_lo_global;
-  legate::Point<DIM> center_hi_global;
+  legate::NDPoint<DIM> center_lo_global;
+  legate::NDPoint<DIM> center_hi_global;
   int64_t rows;
   int64_t cols;
   Pitches<DIM - 1> pitches;
-  legate::Point<DIM> output_lo;
+  legate::NDPoint<DIM> output_lo;
 
   ConstantPadPointFunctor(legate::AccessorRW<VAL, DIM> output,
                           legate::AccessorRO<VAL, 1> const_acc,
-                          const legate::Point<DIM>& center_lo_global,
-                          const legate::Point<DIM>& center_hi_global,
+                          const legate::NDPoint<DIM>& center_lo_global,
+                          const legate::NDPoint<DIM>& center_hi_global,
                           int64_t rows,
                           int64_t cols,
                           const Pitches<DIM - 1>& pitches,
-                          const legate::Point<DIM>& output_lo)
+                          const legate::NDPoint<DIM>& output_lo)
     : output(output),
       const_acc(const_acc),
       center_lo_global(center_lo_global),
@@ -160,17 +160,17 @@ template <int DIM, typename VAL>
 struct EdgePadPointFunctor {
   legate::AccessorRW<VAL, DIM> output;
   bool has_center;
-  legate::Point<DIM> center_lo_tile;
-  legate::Point<DIM> center_hi_tile;
+  legate::NDPoint<DIM> center_lo_tile;
+  legate::NDPoint<DIM> center_hi_tile;
   Pitches<DIM - 1> pitches;
-  legate::Point<DIM> output_lo;
+  legate::NDPoint<DIM> output_lo;
 
   EdgePadPointFunctor(legate::AccessorRW<VAL, DIM> output,
                       bool has_center,
-                      const legate::Point<DIM>& center_lo_tile,
-                      const legate::Point<DIM>& center_hi_tile,
+                      const legate::NDPoint<DIM>& center_lo_tile,
+                      const legate::NDPoint<DIM>& center_hi_tile,
                       const Pitches<DIM - 1>& pitches,
-                      const legate::Point<DIM>& output_lo)
+                      const legate::NDPoint<DIM>& output_lo)
     : output(output),
       has_center(has_center),
       center_lo_tile(center_lo_tile),
@@ -195,7 +195,7 @@ struct EdgePadPointFunctor {
     }
 
     if (!in_center) {
-      legate::Point<DIM> edge_point = point;
+      legate::NDPoint<DIM> edge_point = point;
       for (int d = 0; d < DIM; ++d) {
         if (edge_point[d] < center_lo_tile[d]) {
           edge_point[d] = center_lo_tile[d];

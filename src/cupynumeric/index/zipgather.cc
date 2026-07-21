@@ -37,10 +37,10 @@ struct ZipGatherImplBody<VariantKind::CPU, DIM, N> {
     auto out_acc  = args.out.write_accessor<char, DIM>(out_rect);
     auto src_acc  = args.source.read_accessor<char, N>(src_rect);
 
-    Point<DIM> out_bstrides;
+    NDPoint<DIM> out_bstrides;
     char* out_bytes = reinterpret_cast<char*>(out_acc.ptr(out_rect, out_bstrides));
 
-    Point<N> src_bstrides;
+    NDPoint<N> src_bstrides;
     const char* src_bytes = reinterpret_cast<const char*>(src_acc.ptr(src_rect, src_bstrides));
 
     Pitches<DIM - 1> pitches;
@@ -76,8 +76,8 @@ struct ZipGatherImplBody<VariantKind::CPU, DIM, N> {
     const auto compute_index = [&](coord_t index, coord_t extent) {
       return args.check_bounds ? compute_idx(index, extent) : compute_idx_unchecked(index, extent);
     };
-    const int64_t narrays   = index_arrays.size();
-    const Point<N> shape_pt = args.shape;
+    const int64_t narrays     = index_arrays.size();
+    const NDPoint<N> shape_pt = args.shape;
 
     if (out_dense && indices_dense && source_dense) {
       std::vector<const int64_t*> index_ptrs;
@@ -89,7 +89,7 @@ struct ZipGatherImplBody<VariantKind::CPU, DIM, N> {
       using DenseLoader = DenseIndexLoader<DIM, const std::vector<const int64_t*>&>;
       const auto loader = DenseLoader{index_ptrs};
       for (size_t idx = 0; idx < volume; ++idx) {
-        Point<DIM> p{};
+        NDPoint<DIM> p{};
         if (narrays != N) {
           p = pitches.unflatten(idx, out_rect.lo);
         }

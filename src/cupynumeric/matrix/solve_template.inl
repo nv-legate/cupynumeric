@@ -71,9 +71,9 @@ struct SolveImpl {
     // per-task working set on the batch dims by intersecting along those
     // dims only (the trailing two dims differ between the stores: a is
     // (m, n) while b and x are (m, nrhs)).
-    Rect<DIM> a_active = a_shape;
-    Rect<DIM> b_active = b_shape;
-    Rect<DIM> x_active = x_shape;
+    NDRect<DIM> a_active = a_shape;
+    NDRect<DIM> b_active = b_shape;
+    NDRect<DIM> x_active = x_shape;
     for (int32_t i = 0; i < DIM - 2; ++i) {
       const auto lo  = std::max({a_shape.lo[i], b_shape.lo[i], x_shape.lo[i]});
       const auto hi  = std::min({a_shape.hi[i], b_shape.hi[i], x_shape.hi[i]});

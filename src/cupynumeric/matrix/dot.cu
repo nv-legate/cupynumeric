@@ -20,9 +20,9 @@
 
 namespace cupynumeric {
 
-template <typename Output, typename ReadAcc, typename Point, typename ACC>
+template <typename Output, typename ReadAcc, typename NDPoint, typename ACC>
 static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM) reduction_kernel(
-  size_t volume, Output out, ReadAcc rhs1, ReadAcc rhs2, Point origin, size_t iters, ACC identity)
+  size_t volume, Output out, ReadAcc rhs1, ReadAcc rhs2, NDPoint origin, size_t iters, ACC identity)
 {
   auto value = identity;
   for (size_t idx = 0; idx < iters; idx++) {
@@ -55,7 +55,7 @@ struct DotImplBody<VariantKind::GPU, CODE> {
   void operator()(AccessorRD out,
                   const AccessorRO<VAL, 1>& rhs1,
                   const AccessorRO<VAL, 1>& rhs2,
-                  const Rect<1>& rect,
+                  const NDRect<1>& rect,
                   bool dense)
   {
     auto stream = context.get_task_stream();

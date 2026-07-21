@@ -22,12 +22,12 @@ namespace cupynumeric {
 
 template <int DIM, int N, size_t... Is>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
-  zip_kernel(const AccessorWO<Point<N>, DIM> out,
+  zip_kernel(const AccessorWO<NDPoint<N>, DIM> out,
              const Buffer<AccessorRO<int64_t, DIM>, 1> index_arrays,
-             const Rect<DIM> rect,
+             const NDRect<DIM> rect,
              const Pitches<DIM - 1> pitches,
              const size_t volume,
-             const Point<N> shape,
+             const NDPoint<N> shape,
              std::index_sequence<Is...>)
 {
   const size_t idx = global_tid_1d();
@@ -35,7 +35,7 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
     return;
   }
   auto p = pitches.unflatten(idx, rect.lo);
-  Point<N> new_point;
+  NDPoint<N> new_point;
   for (size_t i = 0; i < N; i++) {
     new_point[i] = compute_idx_cuda(index_arrays[i][p], shape[i]);
   }
@@ -44,18 +44,18 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
 
 template <int DIM, int N, size_t... Is>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
-  zip_kernel_dense(Point<N>* out,
+  zip_kernel_dense(NDPoint<N>* out,
                    const Buffer<const int64_t*, 1> index_arrays,
-                   const Rect<DIM> rect,
+                   const NDRect<DIM> rect,
                    const size_t volume,
-                   const Point<N> shape,
+                   const NDPoint<N> shape,
                    std::index_sequence<Is...>)
 {
   const size_t idx = global_tid_1d();
   if (idx >= volume) {
     return;
   }
-  Point<N> new_point;
+  NDPoint<N> new_point;
   for (size_t i = 0; i < N; i++) {
     new_point[i] = compute_idx_cuda(index_arrays[i][idx], shape[i]);
   }
@@ -64,22 +64,22 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
 
 template <int DIM, int N>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
-  zip_kernel(const AccessorWO<Point<N>, DIM> out,
+  zip_kernel(const AccessorWO<NDPoint<N>, DIM> out,
              const Buffer<AccessorRO<int64_t, DIM>, 1> index_arrays,
-             const Rect<DIM> rect,
+             const NDRect<DIM> rect,
              const Pitches<DIM - 1> pitches,
              const int64_t narrays,
              const size_t volume,
              const int64_t key_dim,
              const int64_t start_index,
-             const Point<N> shape)
+             const NDPoint<N> shape)
 {
   const size_t idx = global_tid_1d();
   if (idx >= volume) {
     return;
   }
   auto p = pitches.unflatten(idx, rect.lo);
-  Point<N> new_point;
+  NDPoint<N> new_point;
   for (size_t i = 0; i < start_index; i++) {
     new_point[i] = p[i];
   }
@@ -101,15 +101,15 @@ struct ZipImplBody<VariantKind::GPU, DIM, N> {
   using VAL = int64_t;
 
   template <size_t... Is>
-  void operator()(const AccessorWO<Point<N>, DIM>& out,
+  void operator()(const AccessorWO<NDPoint<N>, DIM>& out,
                   const std::vector<AccessorRO<VAL, DIM>>& index_arrays,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   const Pitches<DIM - 1>& pitches,
                   bool dense,
                   bool check_bounds,
                   const int64_t key_dim,
                   const int64_t start_index,
-                  const DomainPoint& shape,
+                  const Point& shape,
                   std::index_sequence<Is...>) const
   {
     auto stream         = context.get_task_stream();

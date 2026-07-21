@@ -123,7 +123,7 @@ __host__ void contract(T* lhs_data,
     cutensorEstimateWorkspaceSize(handle, desc, plan_pref, CUTENSOR_WORKSPACE_DEFAULT, &work_size));
   // Workspace must be 256-byte aligned per the contract with cuTensor
   auto work_buf = create_buffer<int8_t>(work_size, legate::Memory::GPU_FB_MEM, 256);
-  void* work    = work_buf.ptr(Point<1>(0));
+  void* work    = work_buf.ptr(NDPoint<1>(0));
 
   // Execute contraction
   cutensorPlan_t plan;

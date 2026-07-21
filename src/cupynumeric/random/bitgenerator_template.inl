@@ -67,7 +67,7 @@ static void bitgenerator_template(TaskContext& context)
   std::vector<float> floatparams;
   std::vector<double> doubleparams;
 
-  DomainPoint strides;  // optional parameter
+  Point strides;  // optional parameter
   legate::Span<const int32_t> todestroy;
   switch (bitgen_op) {
     case BitGeneratorOperation::DESTROY:  // gather same parameters as CREATE
@@ -79,7 +79,7 @@ static void bitgenerator_template(TaskContext& context)
     }
     case BitGeneratorOperation::RAND_RAW: {
       if (scalars.size() > 5) {
-        strides = scalars[5].value<DomainPoint>();
+        strides = scalars[5].value<Point>();
       }
       break;
     }

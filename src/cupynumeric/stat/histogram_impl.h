@@ -122,13 +122,13 @@ void histogram_weights(exe_policy_t exe_pol,
 template <typename exe_policy_t, typename elem_t, typename bin_t, typename weight_t>
 void histogram_wrapper(exe_policy_t exe_pol,
                        const AccessorRO<elem_t, 1>& src,
-                       const Rect<1>& src_rect,
+                       const NDRect<1>& src_rect,
                        const AccessorRO<bin_t, 1>& bins,
-                       const Rect<1>& bins_rect,
+                       const NDRect<1>& bins_rect,
                        const AccessorRO<weight_t, 1>& weights,
-                       const Rect<1>& weights_rect,
+                       const NDRect<1>& weights_rect,
                        const AccessorRD<SumReduction<weight_t>, true, 1>& result,
-                       const Rect<1>& result_rect,
+                       const NDRect<1>& result_rect,
                        cudaStream_t stream = {})
 {
   auto&& [src_size, src_copy, src_ptr] = accessors::make_accessor_copy(exe_pol, src, src_rect);

@@ -29,7 +29,7 @@ struct Split {
 template <int DIM>
 class Splitter {
  public:
-  Split split(const Rect<DIM>& rect, int must_be_inner)
+  Split split(const NDRect<DIM>& rect, int must_be_inner)
   {
     for (int dim = 0; dim < DIM; ++dim) {
       if (dim != must_be_inner) {
@@ -54,9 +54,9 @@ class Splitter {
     return Split{outer, inner};
   }
 
-  inline Point<DIM> combine(size_t outer_idx, size_t inner_idx, const Point<DIM>& lo) const
+  inline NDPoint<DIM> combine(size_t outer_idx, size_t inner_idx, const NDPoint<DIM>& lo) const
   {
-    Point<DIM> point = lo;
+    NDPoint<DIM> point = lo;
     for (int dim = 0; dim < DIM; ++dim) {
       if (dim == outer_dim_) {
         point[dim] += outer_idx;
@@ -85,7 +85,7 @@ struct UnaryRedImplBody<VariantKind::OMP, OP_CODE, CODE, DIM, HAS_WHERE> {
   void operator()(AccessorRD<LG_OP, true, DIM> lhs,
                   AccessorRO<RHS, DIM> rhs,
                   AccessorRO<bool, DIM> where,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   const Pitches<DIM - 1>& pitches,
                   int collapsed_dim,
                   size_t volume) const

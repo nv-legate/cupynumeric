@@ -43,22 +43,22 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   zipgather_kernel_dense(char* out_bytes,
                          const char* src_bytes,
                          const size_t elem_size,
-                         const Point<N> src_byte_strides,
+                         const NDPoint<N> src_byte_strides,
                          const Buffer<const int64_t*, 1> index_arrays,
                          const Pitches<DIM - 1> out_pitches,
-                         const Point<DIM> out_lo,
+                         const NDPoint<DIM> out_lo,
                          const int64_t narrays,
                          const size_t volume,
                          const int64_t key_dim,
                          const int64_t start_index,
-                         const Point<N> shape)
+                         const NDPoint<N> shape)
 {
   const size_t idx = global_tid_1d();
   if (idx >= volume) {
     return;
   }
 
-  Point<DIM> p{};
+  NDPoint<DIM> p{};
   if (narrays != N) {
     p = out_pitches.unflatten(idx, out_lo);
   }
@@ -84,13 +84,13 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   zipgather_kernel(const AccessorWO<T, DIM> out,
                    const AccessorRO<T, N> src,
                    const Buffer<AccessorRO<int64_t, DIM>, 1> index_arrays,
-                   const Rect<DIM> rect,
+                   const NDRect<DIM> rect,
                    const Pitches<DIM - 1> pitches,
                    const int64_t narrays,
                    const size_t volume,
                    const int64_t key_dim,
                    const int64_t start_index,
-                   const Point<N> shape)
+                   const NDPoint<N> shape)
 {
   const size_t idx = global_tid_1d();
   if (idx >= volume) {
@@ -117,14 +117,14 @@ struct ZipGatherGeneralLauncher {
   legate::PhysicalStore& out_store;
   legate::PhysicalStore& src_store;
   Buffer<AccessorRO<int64_t, DIM>, 1> index_buf;
-  Rect<DIM> out_rect;
-  Rect<N> src_rect;
+  NDRect<DIM> out_rect;
+  NDRect<N> src_rect;
   Pitches<DIM - 1> pitches;
   size_t narrays;
   size_t volume;
   int64_t key_dim;
   int64_t start_index;
-  Point<N> shape;
+  NDPoint<N> shape;
 
   template <Type::Code CODE>
   void operator()() const
@@ -153,10 +153,10 @@ struct ZipGatherImplBody<VariantKind::GPU, DIM, N> {
     auto out_acc    = args.out.write_accessor<char, DIM, false>();
     auto source_acc = args.source.read_accessor<char, N, false>();
 
-    Point<DIM> out_bstrides;
+    NDPoint<DIM> out_bstrides;
     char* out_bytes = reinterpret_cast<char*>(out_acc.ptr(out_rect, out_bstrides));
 
-    Point<N> src_bstrides;
+    NDPoint<N> src_bstrides;
     const char* src_bytes = reinterpret_cast<const char*>(source_acc.ptr(src_rect, src_bstrides));
 
     Pitches<DIM - 1> pitches;

@@ -25,7 +25,7 @@ struct RandArgs {
   legate::PhysicalStore out;
   RandGenCode gen_code;
   uint32_t epoch;
-  legate::DomainPoint strides;
+  legate::Point strides;
   std::vector<legate::Scalar> args;
 };
 

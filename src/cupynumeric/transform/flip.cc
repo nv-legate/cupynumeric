@@ -31,7 +31,7 @@ struct FlipImplBody<VariantKind::CPU, CODE, DIM> {
   void operator()(AccessorWO<VAL, DIM> out,
                   AccessorRO<VAL, DIM> in,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   legate::Span<const int32_t> axes) const
 
   {

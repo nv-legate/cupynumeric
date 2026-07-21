@@ -35,7 +35,7 @@ struct BinaryRedImplBody<VariantKind::CPU, OP_CODE, CODE, DIM> {
                   AccessorRO<ARG, DIM> in1,
                   AccessorRO<ARG, DIM> in2,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   bool dense) const
   {
     size_t volume = rect.volume();

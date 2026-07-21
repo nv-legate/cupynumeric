@@ -34,7 +34,7 @@ struct UnaryOpImplBody<VariantKind::OMP, OP_CODE, CODE, DIM> {
                   AccessorWO<RES, DIM> out,
                   AccessorRO<ARG, DIM> in,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   bool dense) const
   {
     const size_t volume = rect.volume();
@@ -63,7 +63,7 @@ struct PointCopyImplBody<VariantKind::OMP, VAL, DIM> {
   void operator()(AccessorWO<VAL, DIM> out,
                   AccessorRO<VAL, DIM> in,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   bool dense) const
   {
     const size_t volume = rect.volume();
@@ -99,7 +99,7 @@ struct MultiOutUnaryOpImplBody<VariantKind::OMP, OP_CODE, CODE, DIM> {
                   AccessorRO<RHS1, DIM> rhs1,
                   AccessorWO<RHS2, DIM> rhs2,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   bool dense) const
   {
     const size_t volume = rect.volume();

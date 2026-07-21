@@ -55,7 +55,7 @@ struct MpPotrfImpl {
                   legate::PhysicalStore input_array,
                   legate::PhysicalStore output_array,
                   std::vector<comm::Communicator> comms,
-                  const legate::Domain& launch_domain) const
+                  const legate::Rect& launch_domain) const
   {
     using VAL = type_of<CODE>;
 
@@ -145,7 +145,7 @@ struct MpPotrfImpl {
                   legate::PhysicalStore input_array,
                   legate::PhysicalStore output_array,
                   std::vector<comm::Communicator> comms,
-                  const legate::Domain& launch_domain) const
+                  const legate::Rect& launch_domain) const
   {
     assert(false);
   }

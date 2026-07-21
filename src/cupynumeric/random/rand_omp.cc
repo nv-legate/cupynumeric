@@ -28,9 +28,9 @@ struct RandImplBody<VariantKind::OMP, RNG, VAL, DIM> {
 
   void operator()(AccessorWO<VAL, DIM> out,
                   const RNG& rng,
-                  const Point<DIM>& strides,
+                  const NDPoint<DIM>& strides,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect) const
+                  const NDRect<DIM>& rect) const
   {
     size_t volume = rect.volume();
 #pragma omp parallel for schedule(static)

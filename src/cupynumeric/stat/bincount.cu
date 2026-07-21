@@ -26,7 +26,7 @@ static __device__ inline void _bincount(int32_t* bins,
                                         AccessorRO<VAL, 1> rhs,
                                         const size_t volume,
                                         const size_t num_bins,
-                                        Point<1> origin)
+                                        NDPoint<1> origin)
 {
   // Initialize the bins to 0
   for (int32_t bin = threadIdx.x; bin < num_bins; bin += blockDim.x) {
@@ -57,7 +57,7 @@ static __device__ inline void _weighted_bincount(double* bins,
                                                  AccessorRO<double, 1> weights,
                                                  const size_t volume,
                                                  const size_t num_bins,
-                                                 Point<1> origin)
+                                                 NDPoint<1> origin)
 {
   // Initialize the bins to 0
   for (int32_t bin = threadIdx.x; bin < num_bins; bin += blockDim.x) {
@@ -88,7 +88,7 @@ static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
                      AccessorRO<VAL, 1> rhs,
                      const size_t volume,
                      const size_t num_bins,
-                     Point<1> origin)
+                     NDPoint<1> origin)
 {
   extern __shared__ char __bins[];
   auto bins = reinterpret_cast<int32_t*>(__bins);
@@ -106,7 +106,7 @@ template <typename VAL>
 static __global__ void bincount_kernel_rd_global(AccessorRD<SumReduction<int64_t>, false, 1> lhs,
                                                  AccessorRO<VAL, 1> rhs,
                                                  const size_t volume,
-                                                 Point<1> origin)
+                                                 NDPoint<1> origin)
 {
   // Just blast out the atomic writes into global memory.
   auto idx = global_tid_1d();
@@ -124,7 +124,7 @@ static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
                               AccessorRO<double, 1> weights,
                               const size_t volume,
                               const size_t num_bins,
-                              Point<1> origin)
+                              NDPoint<1> origin)
 {
   extern __shared__ char __bins[];
   auto bins = reinterpret_cast<double*>(__bins);
@@ -142,7 +142,7 @@ static __global__ void weighted_bincount_kernel_rd_global(
   AccessorRO<VAL, 1> rhs,
   AccessorRO<double, 1> weights,
   const size_t volume,
-  Point<1> origin)
+  NDPoint<1> origin)
 {
   // Just blast out the atomic writes into global memory.
   auto idx = global_tid_1d();
@@ -162,8 +162,8 @@ struct BincountImplBody<VariantKind::GPU, CODE> {
 
   void operator()(AccessorRD<SumReduction<int64_t>, false, 1> lhs,
                   const AccessorRO<VAL, 1>& rhs,
-                  const Rect<1>& rect,
-                  const Rect<1>& lhs_rect) const
+                  const NDRect<1>& rect,
+                  const NDRect<1>& lhs_rect) const
   {
     const auto volume   = rect.volume();
     const auto num_bins = lhs_rect.volume();
@@ -192,8 +192,8 @@ struct BincountImplBody<VariantKind::GPU, CODE> {
   void operator()(AccessorRD<SumReduction<double>, false, 1> lhs,
                   const AccessorRO<VAL, 1>& rhs,
                   const AccessorRO<double, 1>& weights,
-                  const Rect<1>& rect,
-                  const Rect<1>& lhs_rect) const
+                  const NDRect<1>& rect,
+                  const NDRect<1>& lhs_rect) const
   {
     const auto volume   = rect.volume();
     const auto num_bins = lhs_rect.volume();

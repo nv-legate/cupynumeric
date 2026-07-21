@@ -32,10 +32,10 @@ static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   out[idx] = fill_value;
 }
 
-template <typename WriteAcc, typename VAL, typename Pitches, typename Rect>
+template <typename WriteAcc, typename VAL, typename Pitches, typename NDRect>
 static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   generic_kernel_host_fill_value(
-    size_t volume, WriteAcc out, VAL fill_value, Pitches pitches, Rect rect)
+    size_t volume, WriteAcc out, VAL fill_value, Pitches pitches, NDRect rect)
 {
   const size_t idx = global_tid_1d();
   if (idx >= volume) {
@@ -56,9 +56,9 @@ static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   out[idx] = fill_value[0];
 }
 
-template <typename WriteAcc, typename ReadAcc, typename Pitches, typename Rect>
+template <typename WriteAcc, typename ReadAcc, typename Pitches, typename NDRect>
 static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
-  generic_kernel(size_t volume, WriteAcc out, ReadAcc fill_value, Pitches pitches, Rect rect)
+  generic_kernel(size_t volume, WriteAcc out, ReadAcc fill_value, Pitches pitches, NDRect rect)
 {
   const size_t idx = global_tid_1d();
   if (idx >= volume) {
@@ -77,7 +77,7 @@ struct FillImplBody<VariantKind::GPU, VAL, DIM> {
                   bool host_fill_value,
                   const VAL* in,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   bool dense) const
   {
     size_t volume       = rect.volume();

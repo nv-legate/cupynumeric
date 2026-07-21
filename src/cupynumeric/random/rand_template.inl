@@ -52,7 +52,7 @@ struct RandImpl {
     }
 
     auto out = args.out.write_accessor<VAL, DIM>(rect);
-    Point<DIM> strides(args.strides);
+    NDPoint<DIM> strides(args.strides);
 
     RNG rng(args.epoch, args.args);
     RandImplBody<KIND, RNG, VAL, DIM>{context}(out, rng, strides, pitches, rect);
@@ -85,7 +85,7 @@ static void rand_template(TaskContext& context)
 {
   auto gen_code = context.scalar(0).value<RandGenCode>();
   auto epoch    = context.scalar(1).value<uint32_t>();
-  auto strides  = context.scalar(2).value<DomainPoint>();
+  auto strides  = context.scalar(2).value<Point>();
 
   std::vector<Scalar> extra_args;
   for (uint32_t idx = 3; idx < context.num_scalars(); ++idx) {

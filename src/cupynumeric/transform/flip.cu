@@ -23,13 +23,13 @@ namespace cupynumeric {
 
 using namespace legate;
 
-template <typename WriteAcc, typename ReadAcc, typename Pitches, typename Rect>
+template <typename WriteAcc, typename ReadAcc, typename Pitches, typename NDRect>
 static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   flip_kernel(const size_t volume,
               WriteAcc out,
               ReadAcc in,
               Pitches pitches,
-              Rect rect,
+              NDRect rect,
               Buffer<int32_t, 1> axes,
               const uint32_t num_axes)
 {
@@ -55,7 +55,7 @@ struct FlipImplBody<VariantKind::GPU, CODE, DIM> {
   void operator()(AccessorWO<VAL, DIM> out,
                   AccessorRO<VAL, DIM> in,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   legate::Span<const int32_t> axes) const
 
   {

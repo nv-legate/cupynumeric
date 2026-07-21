@@ -22,8 +22,13 @@
 namespace cupynumeric {
 
 template <typename WriteAcc, typename Rng, int32_t DIM>
-static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM) rand_kernel(
-  size_t volume, WriteAcc out, Rng rng, Point<DIM> strides, Pitches<DIM - 1> pitches, Point<DIM> lo)
+static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
+  rand_kernel(size_t volume,
+              WriteAcc out,
+              Rng rng,
+              NDPoint<DIM> strides,
+              Pitches<DIM - 1> pitches,
+              NDPoint<DIM> lo)
 {
   const size_t idx = global_tid_1d();
   if (idx >= volume) {
@@ -44,9 +49,9 @@ struct RandImplBody<VariantKind::GPU, RNG, VAL, DIM> {
 
   void operator()(AccessorWO<VAL, DIM> out,
                   const RNG& rng,
-                  const Point<DIM>& strides,
+                  const NDPoint<DIM>& strides,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect) const
+                  const NDRect<DIM>& rect) const
   {
     size_t volume       = rect.volume();
     const size_t blocks = (volume + THREADS_PER_BLOCK - 1) / THREADS_PER_BLOCK;

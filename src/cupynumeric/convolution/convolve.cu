@@ -60,7 +60,7 @@ struct ConvolutionInitArgs {
 template <typename VAL, int DIM>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, 4)
   convolution_init(const AccessorWO<VAL, DIM> out,
-                   const Point<DIM> subrect_lo,
+                   const NDPoint<DIM> subrect_lo,
                    const ConvolutionInitArgs<DIM> args,
                    const size_t volume)
 {
@@ -68,7 +68,7 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, 4)
   if (offset >= volume) {
     return;
   }
-  Point<DIM> point = subrect_lo;
+  NDPoint<DIM> point = subrect_lo;
 #pragma unroll
   for (int d = 0; d < DIM; d++) {
     point[d] += args.pitches[d].divmod(offset, offset);
@@ -98,12 +98,12 @@ struct ConvolutionLargeTileArgs {
   FastDivmod l1_input_pitches[DIM];
   FastDivmod l1_filter_pitches[DIM];
   FastDivmod l1_output_pitches[DIM];
-  Point<DIM> l2_output_limits;
-  Point<DIM> point_offsets[POINTS];
-  Point<DIM> l2_output_tile;
-  Point<DIM> l2_filter_tile;
-  Point<DIM> l1_output_tile;
-  Point<DIM> l1_filter_tile;
+  NDPoint<DIM> l2_output_limits;
+  NDPoint<DIM> point_offsets[POINTS];
+  NDPoint<DIM> l2_output_tile;
+  NDPoint<DIM> l2_filter_tile;
+  NDPoint<DIM> l1_output_tile;
+  NDPoint<DIM> l1_filter_tile;
   unsigned total_l2_outputs;
   unsigned total_l1_outputs;
   unsigned total_l1_filters;
@@ -120,39 +120,39 @@ __global__ static void __launch_bounds__(CONVOLUTION_THREADS, 1)
   convolution_large_tile(const AccessorWO<VAL, DIM> out,
                          const AccessorRO<VAL, DIM> filter,
                          const AccessorRO<VAL, DIM> in,
-                         const Rect<DIM> root_rect,
-                         const Rect<DIM> subrect,
-                         const Rect<DIM> l2_filter_rect,
-                         const Point<DIM> l2_input_start,
-                         const Point<DIM> l2_input_stop,
-                         const Point<DIM> l1_input_start,
-                         const Point<DIM> zero,
-                         const Point<DIM> one,
+                         const NDRect<DIM> root_rect,
+                         const NDRect<DIM> subrect,
+                         const NDRect<DIM> l2_filter_rect,
+                         const NDPoint<DIM> l2_input_start,
+                         const NDPoint<DIM> l2_input_stop,
+                         const NDPoint<DIM> l1_input_start,
+                         const NDPoint<DIM> zero,
+                         const NDPoint<DIM> one,
                          const ConvolutionLargeTileArgs<DIM, POINTS> args)
 {
   // Deal with compiler shared memory stupidity
   extern __shared__ uint8_t buffer[];
   // Technically this is illegal C++, but there's no other way to do it
   VAL* sharedmem = (VAL*)buffer;
-  Point<DIM> thread_offset;
+  NDPoint<DIM> thread_offset;
   int offset = threadIdx.x;
 #pragma unroll
   for (int d = 0; d < DIM; d++) {
     thread_offset[d] = args.l1_output_pitches[d].divmod(offset, offset);
   }
-  Point<DIM> l2_output_offset = zero;
+  NDPoint<DIM> l2_output_offset = zero;
   for (unsigned l2_outidx = 0; l2_outidx < args.total_l2_outputs; l2_outidx++) {
     // Do a quick check here to see if all the inputs are contained for this tile
     // l2_input_start = subrect.lo + args.extents - l2_filter_rect.hi - one - centers
     // l2_input_stop = subrect.lo + l2_output_tile - one + args.extents - l2_filter_rect.lo - one -
     // centers
-    const Rect<DIM> l2_input_rect(l2_input_start + l2_output_offset,
-                                  l2_input_stop + l2_output_offset);
+    const NDRect<DIM> l2_input_rect(l2_input_start + l2_output_offset,
+                                    l2_input_stop + l2_output_offset);
     const bool input_contained = root_rect.contains(l2_input_rect);
     // Iterate the L1 output tiles that this threadblock should compute for the L2 output
     for (unsigned l1_outidx = blockIdx.x; l1_outidx < args.total_l1_outputs;
          l1_outidx += gridDim.x) {
-      Point<DIM> l1_output_offset;
+      NDPoint<DIM> l1_output_offset;
       offset = l1_outidx;
 #pragma unroll
       for (int d = 0; d < DIM; d++) {
@@ -181,7 +181,7 @@ __global__ static void __launch_bounds__(CONVOLUTION_THREADS, 1)
         acc[p] = VAL{0};
       }
       // Iterate over the l1 filter tiles
-      Point<DIM> l1_filter_offset = zero;
+      NDPoint<DIM> l1_filter_offset = zero;
       for (unsigned l1_fidx = 0; l1_fidx < args.total_l1_filters; l1_fidx++) {
         // Wait for any previous readers to be done
         __syncthreads();
@@ -189,8 +189,8 @@ __global__ static void __launch_bounds__(CONVOLUTION_THREADS, 1)
 // Unroll this a few times to get some memory level parallelims
 #pragma unroll 4
         for (unsigned fidx = threadIdx.x; fidx < args.l1_filter_points; fidx += blockDim.x) {
-          Point<DIM> filter_point = l2_filter_rect.lo + l1_filter_offset;
-          offset                  = fidx;
+          NDPoint<DIM> filter_point = l2_filter_rect.lo + l1_filter_offset;
+          offset                    = fidx;
 #pragma unroll
           for (int d = 0; d < DIM; d++) {
             filter_point[d] += args.l1_filter_pitches[d].divmod(offset, offset);
@@ -204,13 +204,13 @@ __global__ static void __launch_bounds__(CONVOLUTION_THREADS, 1)
         // Load the input into shared memory
         // Compute the input start point
         // input_start = subrect.lo + extents - l2_filter_rect.lo - l1_filter_tile - centers
-        Point<DIM> input_start = l1_input_start + l2_output_offset + l1_output_offset;
+        NDPoint<DIM> input_start = l1_input_start + l2_output_offset + l1_output_offset;
         input_start -= l1_filter_offset;
 // Unroll this a few times to get some memory level parallelism
 #pragma unroll 4
         for (unsigned idx = threadIdx.x; idx < args.l1_input_points; idx += blockDim.x) {
-          Point<DIM> input_point = input_start;
-          offset                 = idx;
+          NDPoint<DIM> input_point = input_start;
+          offset                   = idx;
 #pragma unroll
           for (int d = 0; d < DIM; d++) {
             input_point[d] += args.l1_input_pitches[d].divmod(offset, offset);
@@ -227,7 +227,7 @@ __global__ static void __launch_bounds__(CONVOLUTION_THREADS, 1)
         // We can safely iterate all the filter points and input points
         // because we wrote zeros into shared memory for everything that
         // was out of bounds
-        Point<DIM> filter_point = zero;
+        NDPoint<DIM> filter_point = zero;
         if (args.uniform_input_stride) {
           // Each point is a constant offset in shared from the others
           unsigned input_offset = args.shared_input_offset;
@@ -288,7 +288,7 @@ __global__ static void __launch_bounds__(CONVOLUTION_THREADS, 1)
           }
         } else {
           // Need to compute the input offset uniquely for each point
-          Point<DIM> input_point = thread_offset + args.l1_filter_tile - one;
+          NDPoint<DIM> input_point = thread_offset + args.l1_filter_tile - one;
           unsigned point_offsets[POINTS];
 #pragma unroll
           for (int p = 0; p < POINTS; p++) {
@@ -361,7 +361,7 @@ __global__ static void __launch_bounds__(CONVOLUTION_THREADS, 1)
         }
       }
       // Now we can stream our accumulators back to the output
-      Point<DIM> output = subrect.lo + l2_output_offset + (l1_output_offset + thread_offset);
+      NDPoint<DIM> output = subrect.lo + l2_output_offset + (l1_output_offset + thread_offset);
       if (input_contained) {
         // If the input was contained, then so is the output
         if (args.total_l1_points) {
@@ -395,7 +395,7 @@ __global__ static void __launch_bounds__(CONVOLUTION_THREADS, 1)
             if (args.total_l1_points <= index) {
               break;
             }
-            Point<DIM> point = output + args.point_offsets[p];
+            NDPoint<DIM> point = output + args.point_offsets[p];
             if (!subrect.contains(point)) {
               break;
             }
@@ -408,7 +408,7 @@ __global__ static void __launch_bounds__(CONVOLUTION_THREADS, 1)
         } else {
 #pragma unroll
           for (int p = 0; p < POINTS; p++) {
-            Point<DIM> point = output + args.point_offsets[p];
+            NDPoint<DIM> point = output + args.point_offsets[p];
             if (!subrect.contains(point)) {
               continue;
             }
@@ -441,7 +441,7 @@ struct ConvolutionSmallTileArgs {
   unsigned block_tiles[DIM];
   unsigned filter_centers[DIM];
   unsigned filter_extents[DIM];
-  Point<DIM> delta_lo, delta_hi;
+  NDPoint<DIM> delta_lo, delta_hi;
   size_t filter_volume;
   size_t tile_volume;
   size_t input_volume;
@@ -452,9 +452,9 @@ __global__ static void __launch_bounds__(512, 2)
   convolution_small_tile1(const AccessorWO<VAL, DIM> out,
                           const AccessorRO<VAL, DIM> filter,
                           const AccessorRO<VAL, DIM> in,
-                          const Rect<DIM> root_rect,
-                          const Rect<DIM> subrect,
-                          const Rect<DIM> filter_rect,
+                          const NDRect<DIM> root_rect,
+                          const NDRect<DIM> subrect,
+                          const NDRect<DIM> filter_rect,
                           const ConvolutionSmallTileArgs<DIM> args)
 {
   // Deal with compiler shared memory stupidity
@@ -462,15 +462,15 @@ __global__ static void __launch_bounds__(512, 2)
   // Technically this illegal C++, but there's no other way to do it
   VAL* input = (VAL*)buffer;
   // Compute the origin point of the block
-  size_t offset          = blockIdx.x;
-  Point<DIM> block_point = subrect.lo;
+  size_t offset            = blockIdx.x;
+  NDPoint<DIM> block_point = subrect.lo;
 #pragma unroll
   for (int d = 0; d < DIM; d++) {
     block_point[d] += args.grid_pitches[d].divmod(offset, offset) * args.block_tiles[d];
   }
   // Load in the shared memory for this block
-  Point<DIM> tile_point;
-  const Rect<DIM> input_bounds(block_point - args.delta_lo, block_point + args.delta_hi);
+  NDPoint<DIM> tile_point;
+  const NDRect<DIM> input_bounds(block_point - args.delta_lo, block_point + args.delta_hi);
   const bool input_contained = root_rect.contains(input_bounds);
   if (input_contained) {
 // All the points are contained, so no need for point-wise tests
@@ -508,7 +508,7 @@ __global__ static void __launch_bounds__(512, 2)
   __syncthreads();
   // Loop over points in the tile and compute the outputs
   coord_t f_coords[DIM];
-  Point<DIM> out_point, in_point, filter_point;
+  NDPoint<DIM> out_point, in_point, filter_point;
   for (unsigned idx = threadIdx.x; idx < args.tile_volume; idx += blockDim.x) {
     // Compute the local coordinates
     offset = idx;
@@ -564,9 +564,9 @@ __global__ static void __launch_bounds__(1024, 1)
   convolution_small_tile2(const AccessorWO<VAL, DIM> out,
                           const AccessorRO<VAL, DIM> filter,
                           const AccessorRO<VAL, DIM> in,
-                          const Rect<DIM> root_rect,
-                          const Rect<DIM> subrect,
-                          const Rect<DIM> filter_rect,
+                          const NDRect<DIM> root_rect,
+                          const NDRect<DIM> subrect,
+                          const NDRect<DIM> filter_rect,
                           const ConvolutionSmallTileArgs<DIM> args)
 {
   // Deal with compiler shared memory stupidity
@@ -574,15 +574,15 @@ __global__ static void __launch_bounds__(1024, 1)
   // Technically this illegal C++, but there's no other way to do it
   VAL* input = (VAL*)buffer;
   // Compute the origin point of the block
-  size_t offset          = blockIdx.x;
-  Point<DIM> block_point = subrect.lo;
+  size_t offset            = blockIdx.x;
+  NDPoint<DIM> block_point = subrect.lo;
 #pragma unroll
   for (int d = 0; d < DIM; d++) {
     block_point[d] += args.grid_pitches[d].divmod(offset, offset) * args.block_tiles[d];
   }
   // Load in the shared memory for this block
-  Point<DIM> tile_point;
-  const Rect<DIM> input_bounds(block_point - args.delta_lo, block_point + args.delta_hi);
+  NDPoint<DIM> tile_point;
+  const NDRect<DIM> input_bounds(block_point - args.delta_lo, block_point + args.delta_hi);
   const bool input_contained = root_rect.contains(input_bounds);
   if (input_contained) {
 // All the points are contained, so no need for point-wise tests
@@ -620,7 +620,7 @@ __global__ static void __launch_bounds__(1024, 1)
   __syncthreads();
   // Loop over points in the tile and compute the outputs
   coord_t f_coords[DIM];
-  Point<DIM> out_point, in_point, filter_point;
+  NDPoint<DIM> out_point, in_point, filter_point;
   for (unsigned idx = threadIdx.x; idx < args.tile_volume; idx += blockDim.x) {
     // Compute the local coordinates
     offset = idx;
@@ -673,13 +673,13 @@ template <typename VAL, int DIM>
 __host__ static inline void launch_small_tile_kernel(AccessorWO<VAL, DIM> out,
                                                      AccessorRO<VAL, DIM> filter,
                                                      AccessorRO<VAL, DIM> in,
-                                                     const Rect<DIM>& root_rect,
-                                                     const Rect<DIM>& subrect,
-                                                     const Rect<DIM>& filter_rect,
+                                                     const NDRect<DIM>& root_rect,
+                                                     const NDRect<DIM>& subrect,
+                                                     const NDRect<DIM>& filter_rect,
                                                      const cudaDeviceProp& properties,
                                                      const unsigned extents[DIM],
                                                      const unsigned centers[DIM],
-                                                     Point<DIM>& tile,
+                                                     NDPoint<DIM>& tile,
                                                      unsigned smem_size,
                                                      size_t max_smem_size,
                                                      cudaStream_t stream)
@@ -695,12 +695,12 @@ __host__ static inline void launch_small_tile_kernel(AccessorWO<VAL, DIM> out,
     max_smem_size = half_smem;
     halved        = true;
   }
-  Point<DIM> padding;
+  NDPoint<DIM> padding;
   for (int d = 0; d < DIM; d++) {
     padding[d] = 2 * centers[d];
   }
-  Point<DIM> bounds = subrect.hi - subrect.lo + Point<DIM>::ones();
-  smem_size         = roundup_tile<VAL, DIM>(tile, bounds, padding, max_smem_size);
+  NDPoint<DIM> bounds = subrect.hi - subrect.lo + NDPoint<DIM>::ones();
+  smem_size           = roundup_tile<VAL, DIM>(tile, bounds, padding, max_smem_size);
   // At this point we've got the tile size that we're going to compute
   // and the amount of dynamic shared memory that we need
   // Compute the arguments needed for the kernel launch
@@ -751,9 +751,9 @@ template <typename VAL, int32_t DIM>
 __host__ void direct_convolution(AccessorWO<VAL, DIM> out,
                                  AccessorRO<VAL, DIM> filter,
                                  AccessorRO<VAL, DIM> in,
-                                 const Rect<DIM>& root_rect,
-                                 const Rect<DIM>& subrect,
-                                 const Rect<DIM>& filter_rect,
+                                 const NDRect<DIM>& root_rect,
+                                 const NDRect<DIM>& subrect,
+                                 const NDRect<DIM>& filter_rect,
                                  cudaStream_t stream)
 {
   constexpr int THREADVALS = THREAD_OUTPUTS(VAL);
@@ -798,7 +798,7 @@ __host__ void direct_convolution(AccessorWO<VAL, DIM> out,
     extents[d] = filter_rect.hi[d] + 1;
     centers[d] = static_cast<coord_t>(extents[d] / 2);
   }
-  Point<DIM> tile;
+  NDPoint<DIM> tile;
   for (int d = DIM - 1; d >= 0; d--) {
     // Make sure that each tile is at least double the size of the filter
     // so that we can get some savings in bandwidth needed
@@ -863,14 +863,14 @@ __host__ void direct_convolution(AccessorWO<VAL, DIM> out,
     }
     // Figure out the shape of the L1 output tile based on the number of
     // points that we can fit into registers
-    Point<DIM> l1_output_tile;
+    NDPoint<DIM> l1_output_tile;
     const unsigned max_l1_output_volume = CONVOLUTION_THREADS * THREADVALS;
     // Make sure the max_l1_output_volume doesn't consume more than half of shared memory
     unsigned target_l1_output_volume = max_l1_output_volume;
     while ((max_smem_size / 2) < (target_l1_output_volume * sizeof(VAL))) {
       target_l1_output_volume /= 2;
     }
-    const Point<DIM> output_bounds = subrect.hi - subrect.lo + Point<DIM>::ones();
+    const NDPoint<DIM> output_bounds = subrect.hi - subrect.lo + NDPoint<DIM>::ones();
     const unsigned l1_output_volume =
       compute_output_tile<VAL, DIM>(l1_output_tile,
                                     output_bounds,
@@ -879,8 +879,8 @@ __host__ void direct_convolution(AccessorWO<VAL, DIM> out,
     // At this point we've got our output tile, compute how big a filter
     // tile we can make and still fit both the filter tile and the
     // input tile into the maximum amount of shared memory for this GPU
-    Point<DIM> l1_filter_tile;
-    const Point<DIM> filter_bounds = filter_rect.hi - filter_rect.lo + Point<DIM>::ones();
+    NDPoint<DIM> l1_filter_tile;
+    const NDPoint<DIM> filter_bounds = filter_rect.hi - filter_rect.lo + NDPoint<DIM>::ones();
     unsigned dynamic_smem =
       compute_filter_tile<VAL, DIM>(l1_filter_tile, filter_bounds, l1_output_tile, max_smem_size);
     unsigned input_smem_offset = 1;
@@ -956,13 +956,13 @@ __host__ void direct_convolution(AccessorWO<VAL, DIM> out,
     // Now that we've got a tiling of the l1 output blocks across
     // the SMs compute how big it is in memory and see if it is less
     // than a quarter of the L2 cache so we can block for the L2
-    Point<DIM> l2_output_tile;
+    NDPoint<DIM> l2_output_tile;
     size_t l2_output_tile_size = sizeof(VAL);
     for (int d = 0; d < DIM; d++) {
       l2_output_tile[d] = l2_tiles[d] * l1_output_tile[d];
       l2_output_tile_size *= l2_output_tile[d];
     }
-    Point<DIM> l2_filter_tile;
+    NDPoint<DIM> l2_filter_tile;
     size_t total_l2_filters = 1;
     if (l2_output_tile_size <= (static_cast<size_t>(properties.l2CacheSize) / 4)) {
       for (int d = 0; d < DIM; d++) {
@@ -1054,7 +1054,7 @@ __host__ void direct_convolution(AccessorWO<VAL, DIM> out,
         }
       }
       assert(remainder == 1);
-      Point<DIM> offset = Point<DIM>::zeroes();
+      NDPoint<DIM> offset = NDPoint<DIM>::zeroes();
       for (int p = 0; p < THREADVALS; p++) {
         args.point_offsets[p] = offset;
         // Step to the next offset
@@ -1110,27 +1110,27 @@ __host__ void direct_convolution(AccessorWO<VAL, DIM> out,
     }
     // Launch as many kernels as we need to walk over the entire filter
     // Given the L2 filter tile that we came up with
-    const Point<DIM> zero = Point<DIM>::zeroes();
-    const Point<DIM> one  = Point<DIM>::ones();
-    // legate::Point only constructs from int64_t coordinates, so materialize
-    // Point<DIM> copies of the unsigned extents/centers arrays for point math.
-    Point<DIM> extents_point;
-    Point<DIM> centers_point;
+    const NDPoint<DIM> zero = NDPoint<DIM>::zeroes();
+    const NDPoint<DIM> one  = NDPoint<DIM>::ones();
+    // legate::NDPoint only constructs from int64_t coordinates, so materialize
+    // NDPoint<DIM> copies of the unsigned extents/centers arrays for point math.
+    NDPoint<DIM> extents_point;
+    NDPoint<DIM> centers_point;
     for (int d = 0; d < DIM; d++) {
       extents_point[d] = static_cast<coord_t>(extents[d]);
       centers_point[d] = static_cast<coord_t>(centers[d]);
     }
     if (total_l2_filters > 1) {
-      Point<DIM> l2_filter_lo = filter_rect.lo;
+      NDPoint<DIM> l2_filter_lo = filter_rect.lo;
       for (unsigned idx = 0; idx < total_l2_filters; idx++) {
-        Rect<DIM> l2_filter_rect(l2_filter_lo, l2_filter_lo + l2_filter_tile - one);
+        NDRect<DIM> l2_filter_rect(l2_filter_lo, l2_filter_lo + l2_filter_tile - one);
         l2_filter_rect = l2_filter_rect.intersection(filter_rect);
-        const Point<DIM> l1_input_start =
+        const NDPoint<DIM> l1_input_start =
           subrect.lo + extents_point - l2_filter_lo - l1_filter_tile - centers_point;
-        const Point<DIM> l2_input_start =
+        const NDPoint<DIM> l2_input_start =
           subrect.lo + extents_point - l2_filter_rect.hi - one - centers_point;
-        const Point<DIM> l2_input_stop = subrect.lo + l2_output_tile - one + extents_point -
-                                         l2_filter_rect.lo - one - centers_point;
+        const NDPoint<DIM> l2_input_stop = subrect.lo + l2_output_tile - one + extents_point -
+                                           l2_filter_rect.lo - one - centers_point;
         convolution_large_tile<VAL, DIM, THREADVALS>
           <<<properties.multiProcessorCount, CONVOLUTION_THREADS, dynamic_smem, stream>>>(
             out,
@@ -1157,10 +1157,10 @@ __host__ void direct_convolution(AccessorWO<VAL, DIM> out,
       }
     } else {
       assert(total_l2_filters == 1);
-      const Point<DIM> l1_input_start =
+      const NDPoint<DIM> l1_input_start =
         subrect.lo + extents_point - filter_rect.lo - l1_filter_tile - centers_point;
-      const Point<DIM> l2_input_start = subrect.lo - centers_point;
-      const Point<DIM> l2_input_stop =
+      const NDPoint<DIM> l2_input_start = subrect.lo - centers_point;
+      const NDPoint<DIM> l2_input_stop =
         subrect.lo + l2_output_tile - one + extents_point - filter_rect.lo - one - centers_point;
       convolution_large_tile<VAL, DIM, THREADVALS>
         <<<properties.multiProcessorCount, CONVOLUTION_THREADS, dynamic_smem, stream>>>(
@@ -1206,7 +1206,7 @@ template <typename VAL, int DIM>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, 4)
   copy_into_buffer(const AccessorRO<VAL, DIM> accessor,
                    const Buffer<VAL, DIM> buffer,
-                   const Point<DIM> lo,
+                   const NDPoint<DIM> lo,
                    const CopyPitches<DIM> copy_pitches,
                    const size_t volume)
 {
@@ -1214,7 +1214,7 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, 4)
   if (offset >= volume) {
     return;
   }
-  Point<DIM> point;
+  NDPoint<DIM> point;
   for (int d = 0; d < DIM; d++) {
     point[d] = copy_pitches[d].divmod(offset, offset);
   }
@@ -1225,8 +1225,8 @@ template <typename VAL, int DIM>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, 4)
   copy_from_buffer(const VAL* buffer,
                    const AccessorWO<VAL, DIM> accessor,
-                   const Point<DIM> buffer_lo,
-                   const Point<DIM> accessor_lo,
+                   const NDPoint<DIM> buffer_lo,
+                   const NDPoint<DIM> accessor_lo,
                    const CopyPitches<DIM> copy_pitches,
                    const FFTPitches<DIM> fft_pitches,
                    const size_t volume,
@@ -1236,7 +1236,7 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, 4)
   if (offset >= volume) {
     return;
   }
-  Point<DIM> point;
+  NDPoint<DIM> point;
   size_t buffer_offset = 0;
   for (int d = 0; d < DIM; d++) {
     point[d] = copy_pitches[d].divmod(offset, offset);
@@ -1306,9 +1306,9 @@ template <typename VAL, int DIM>
 __host__ static inline void cufft_convolution(AccessorWO<VAL, DIM> out,
                                               AccessorRO<VAL, DIM> filter,
                                               AccessorRO<VAL, DIM> in,
-                                              const Rect<DIM>& root_rect,
-                                              const Rect<DIM>& subrect,
-                                              const Rect<DIM>& filter_rect,
+                                              const NDRect<DIM>& root_rect,
+                                              const NDRect<DIM>& subrect,
+                                              const NDRect<DIM>& filter_rect,
                                               CuPyNumericConvolveMethod method,
                                               cudaStream_t stream)
 {
@@ -1347,7 +1347,7 @@ __host__ static inline void cufft_convolution(AccessorWO<VAL, DIM> out,
     extents[d] = filter_rect.hi[d] + 1;
     centers[d] = static_cast<coord_t>(extents[d] / 2);
   }
-  Point<DIM> tile;
+  NDPoint<DIM> tile;
   for (int d = DIM - 1; d >= 0; d--) {
     // Make sure that each tile is at least double the size of the filter
     // so that we can get some savings in bandwidth needed
@@ -1387,17 +1387,17 @@ __host__ static inline void cufft_convolution(AccessorWO<VAL, DIM> out,
 
     // First compute how big our temporary allocation needs to be
     // We'll need two of them to store the zero-padded data for the inputs
-    const Point<DIM> zero = Point<DIM>::zeroes();
-    const Point<DIM> one  = Point<DIM>::ones();
-    Rect<DIM> offset_bounds;
+    const NDPoint<DIM> zero = NDPoint<DIM>::zeroes();
+    const NDPoint<DIM> one  = NDPoint<DIM>::ones();
+    NDRect<DIM> offset_bounds;
     for (int d = 0; d < DIM; d++) {
       offset_bounds.lo[d] = subrect.lo[d] - centers[d];
       offset_bounds.hi[d] = subrect.hi[d] + extents[d] - 1 - centers[d];
     }
-    Rect<DIM> input_bounds         = root_rect.intersection(offset_bounds);
-    const Point<DIM> signal_bounds = input_bounds.hi - input_bounds.lo + one;
-    const Point<DIM> filter_bounds = filter_rect.hi - filter_rect.lo + one;
-    Point<DIM> fftsize             = signal_bounds + filter_bounds;
+    NDRect<DIM> input_bounds         = root_rect.intersection(offset_bounds);
+    const NDPoint<DIM> signal_bounds = input_bounds.hi - input_bounds.lo + one;
+    const NDPoint<DIM> filter_bounds = filter_rect.hi - filter_rect.lo + one;
+    NDPoint<DIM> fftsize             = signal_bounds + filter_bounds;
     for (int d = 0; d < DIM; d++) {
       // Technically we can shrink this by one and still be sound but we'll
       // only do that if it will make the number even
@@ -1408,7 +1408,7 @@ __host__ static inline void cufft_convolution(AccessorWO<VAL, DIM> out,
     // Cufft needs the last dimension to have fftsize/2+1 complex elements for
     // the temporary buffer
     // Since we know fftsize is even, we just need to add two to it for the output
-    Point<DIM> buffersize = fftsize;
+    NDPoint<DIM> buffersize = fftsize;
     buffersize[DIM - 1] += 2;
     size_t buffervolume = 1;
     for (int d = 0; d < DIM; d++) {
@@ -1457,7 +1457,7 @@ __host__ static inline void cufft_convolution(AccessorWO<VAL, DIM> out,
     // Create the plan and allocate a temporary buffer for it if it needs one
     Buffer<uint8_t, 1> workarea_buffer;
     if (workarea_size > 0) {
-      const Point<1> zero1d(0);
+      const NDPoint<1> zero1d(0);
       workarea_buffer =
         create_buffer<uint8_t, 1>(workarea_size, Memory::GPU_FB_MEM, 128 /*alignment*/);
       void* workarea = workarea_buffer.ptr(zero1d);
@@ -1490,14 +1490,14 @@ __host__ static inline void cufft_convolution(AccessorWO<VAL, DIM> out,
       pitch *= fftsize[d];
     }
     const VAL scaling_factor = VAL(1) / pitch;
-    Point<DIM> buffer_offset;
+    NDPoint<DIM> buffer_offset;
     for (int d = 0; d < DIM; d++) {
       buffer_offset[d] =
         centers[d] - (((extents[d] % 2) == 0) ? 1 : 0) +
         ((offset_bounds.lo[d] < root_rect.lo[d]) ? (subrect.lo[d] - root_rect.lo[d]) : centers[d]);
     }
-    Point<DIM> output_bounds = subrect.hi - subrect.lo + one;
-    pitch                    = 1;
+    NDPoint<DIM> output_bounds = subrect.hi - subrect.lo + one;
+    pitch                      = 1;
     for (int d = DIM - 1; d >= 0; d--) {
       copy_pitches[d] = FastDivmodU64(pitch);
       pitch *= output_bounds[d];
@@ -1546,9 +1546,9 @@ struct ConvolveImplBody<VariantKind::GPU, CODE, DIM> {
   __host__ void dispatch(AccessorWO<_VAL, _DIM> out,
                          AccessorRO<_VAL, _DIM> filter,
                          AccessorRO<_VAL, _DIM> in,
-                         const Rect<_DIM>& root_rect,
-                         const Rect<_DIM>& subrect,
-                         const Rect<_DIM>& filter_rect,
+                         const NDRect<_DIM>& root_rect,
+                         const NDRect<_DIM>& subrect,
+                         const NDRect<_DIM>& filter_rect,
                          CuPyNumericConvolveMethod method) const
   {
     auto stream = context.get_task_stream();
@@ -1566,9 +1566,9 @@ struct ConvolveImplBody<VariantKind::GPU, CODE, DIM> {
   __host__ void dispatch(AccessorWO<_VAL, _DIM> out,
                          AccessorRO<_VAL, _DIM> filter,
                          AccessorRO<_VAL, _DIM> in,
-                         const Rect<_DIM>& root_rect,
-                         const Rect<_DIM>& subrect,
-                         const Rect<_DIM>& filter_rect,
+                         const NDRect<_DIM>& root_rect,
+                         const NDRect<_DIM>& subrect,
+                         const NDRect<_DIM>& filter_rect,
                          CuPyNumericConvolveMethod method) const
   {
     auto stream = context.get_task_stream();
@@ -1578,9 +1578,9 @@ struct ConvolveImplBody<VariantKind::GPU, CODE, DIM> {
   __host__ void operator()(AccessorWO<VAL, DIM> out,
                            AccessorRO<VAL, DIM> filter,
                            AccessorRO<VAL, DIM> in,
-                           const Rect<DIM>& root_rect,
-                           const Rect<DIM>& subrect,
-                           const Rect<DIM>& filter_rect,
+                           const NDRect<DIM>& root_rect,
+                           const NDRect<DIM>& subrect,
+                           const NDRect<DIM>& filter_rect,
                            CuPyNumericConvolveMethod method) const
   {
     dispatch(out, filter, in, root_rect, subrect, filter_rect, method);

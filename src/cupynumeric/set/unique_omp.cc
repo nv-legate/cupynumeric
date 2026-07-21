@@ -34,11 +34,11 @@ struct UniqueImplBody<VariantKind::OMP, CODE, DIM> {
   void operator()(legate::PhysicalStore& output,
                   const AccessorRO<VAL, DIM>& in,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   const size_t volume,
                   const std::vector<comm::Communicator>& comms,
-                  const DomainPoint& point,
-                  const Domain& launch_domain)
+                  const Point& point,
+                  const Rect& launch_domain)
   {
     const auto max_threads = omp_get_max_threads();
     std::vector<std::set<VAL>> dedup_set(max_threads);

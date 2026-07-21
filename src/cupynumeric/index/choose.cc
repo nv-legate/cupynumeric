@@ -31,7 +31,7 @@ struct ChooseImplBody<VariantKind::CPU, CODE, DIM> {
   void operator()(const AccessorWO<VAL, DIM>& out,
                   const AccessorRO<int64_t, DIM>& index_arr,
                   const std::vector<AccessorRO<VAL, DIM>>& choices,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   const Pitches<DIM - 1>& pitches,
                   bool dense) const
   {

@@ -36,8 +36,8 @@ struct UniqueImpl {
   void operator()(legate::PhysicalStore output,
                   legate::PhysicalStore input,
                   std::vector<comm::Communicator>& comms,
-                  const DomainPoint& point,
-                  const Domain& launch_domain) const
+                  const Point& point,
+                  const Rect& launch_domain) const
   {
     using VAL = type_of<CODE>;
 

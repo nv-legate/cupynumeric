@@ -79,7 +79,7 @@ class RepartitionLayoutMapper : public legate::mapping::Mapper {
   }
 };
 
-int get_rank_row_major(legate::Domain domain, legate::DomainPoint index_point)
+int get_rank_row_major(legate::Rect domain, legate::Point index_point)
 {
   int domain_index = 0;
   auto hi          = domain.hi();
@@ -95,10 +95,10 @@ int get_rank_row_major(legate::Domain domain, legate::DomainPoint index_point)
 
 #if LEGATE_DEFINED(LEGATE_USE_CUDA)
 void repartition_2dbc_test(legate::AccessorRO<int32_t, 2> input,
-                           legate::Rect<2> in_rect,
+                           legate::NDRect<2> in_rect,
                            bool in_row_major,
                            legate::AccessorWO<int32_t, 2> output,
-                           legate::Rect<2> out_rect,
+                           legate::NDRect<2> out_rect,
                            bool out_row_major,
                            int32_t proc_r,
                            int32_t proc_c,
@@ -225,7 +225,7 @@ template <bool I_ROW_MAJOR, bool O_ROW_MAJOR>
 
   if (debug) {
     std::ostringstream stringStream;
-    stringStream << "DEBUG: Domain = " << context.get_launch_domain()
+    stringStream << "DEBUG: Rect = " << context.get_launch_domain()
                  << ", index = " << context.get_task_index() << ", I_ROW_MAJOR = " << I_ROW_MAJOR
                  << ", O_ROW_MAJOR = " << O_ROW_MAJOR << ", shape_in = " << shape_in
                  << "(order=" << in_row_major << "," << in_col_major << ")"

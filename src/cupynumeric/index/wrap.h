@@ -21,10 +21,10 @@
 namespace cupynumeric {
 
 struct WrapArgs {
-  legate::PhysicalStore out{nullptr};  // Array with Point<N> type that is used to
+  legate::PhysicalStore out{nullptr};  // Array with NDPoint<N> type that is used to
                                        // copy information from original array to the
                                        //  `wrapped` one
-  const legate::DomainPoint shape;     // shape of the original array
+  const legate::Point shape;           // shape of the original array
   const bool has_input;
   const bool check_bounds;
   legate::PhysicalStore in{nullptr};

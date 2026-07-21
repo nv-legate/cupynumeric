@@ -38,7 +38,7 @@ struct RepeatImplBody<VariantKind::OMP, CODE, DIM> {
                   const AccessorRO<VAL, DIM>& in,
                   const int64_t repeats,
                   const int32_t axis,
-                  const Rect<DIM>& in_rect) const
+                  const NDRect<DIM>& in_rect) const
   {
     auto out_rect = out_array.shape<DIM>();
     auto out      = out_array.write_accessor<VAL, DIM>(out_rect);
@@ -58,7 +58,7 @@ struct RepeatImplBody<VariantKind::OMP, CODE, DIM> {
                   const AccessorRO<VAL, DIM>& in,
                   const AccessorRO<int64_t, DIM>& repeats,
                   const int32_t axis,
-                  const Rect<DIM>& in_rect) const
+                  const NDRect<DIM>& in_rect) const
   {
     int64_t axis_extent = in_rect.hi[axis] - in_rect.lo[axis] + 1;
     auto offsets        = create_buffer<int64_t>(axis_extent);
@@ -91,8 +91,8 @@ struct RepeatImplBody<VariantKind::OMP, CODE, DIM> {
       sum += local_sums[idx];
     }
 
-    Point<DIM> extents = in_rect.hi - in_rect.lo + Point<DIM>::ones();
-    extents[axis]      = sum;
+    NDPoint<DIM> extents = in_rect.hi - in_rect.lo + NDPoint<DIM>::ones();
+    extents[axis]        = sum;
 
     auto out = out_array.create_output_buffer<VAL, DIM>(extents, true);
 

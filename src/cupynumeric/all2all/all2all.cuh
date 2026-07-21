@@ -35,7 +35,7 @@
 // the two is sharded.
 //
 // Step 1: Discover partition layout (AllGather)
-//   Each rank AllGathers its local partition Rect<DIM> so every rank knows
+//   Each rank AllGathers its local partition NDRect<DIM> so every rank knows
 //   which rank owns which region of the partitioned array.
 //
 // Step 2: Classify requests & build ShuffleDescriptor
@@ -64,7 +64,7 @@
 //
 //   Each round runs:
 //     1) linearize_offsets_kernel — convert this round's chunk
-//        of Point<DIM> requests (per peer) into uint64 flat offsets,
+//        of NDPoint<DIM> requests (per peer) into uint64 flat offsets,
 //        written into round_send_offsets at strided peer slots.
 //     2) ncclGroupStart/End — pairwise send/recv of the offsets,
 //        requester → owner. Result lands in round_recv_offsets.
@@ -123,10 +123,10 @@ struct StoreView {
 
   Acc_t acc;
   Pitches<DIM - 1> pitches;
-  legate::Point<DIM> lo;
+  legate::NDPoint<DIM> lo;
   Ptr_t dense_ptr = nullptr;
 
-  StoreView(Acc_t acc, const legate::Rect<DIM>& rect) : acc(acc)
+  StoreView(Acc_t acc, const legate::NDRect<DIM>& rect) : acc(acc)
   {
     pitches.flatten(rect);
     lo = rect.lo;
@@ -142,11 +142,11 @@ struct StoreView {
 // Used by assign_target_ranks and linearize_offsets kernels.
 template <int DIM_input, int DIM_output>
 struct AccessorPointLoader {
-  AccessorRO<legate::Point<DIM_input>, DIM_output> acc;
+  AccessorRO<legate::NDPoint<DIM_input>, DIM_output> acc;
   Pitches<DIM_output - 1> pitches;
-  legate::Point<DIM_output> lo;
+  legate::NDPoint<DIM_output> lo;
 
-  __device__ legate::Point<DIM_input> operator()(size_t flat_idx) const
+  __device__ legate::NDPoint<DIM_input> operator()(size_t flat_idx) const
   {
     return acc[pitches.unflatten(flat_idx, lo)];
   }
@@ -154,22 +154,22 @@ struct AccessorPointLoader {
 
 template <int DIM_input>
 struct DensePointLoader {
-  const legate::Point<DIM_input>* __restrict__ ptr;
+  const legate::NDPoint<DIM_input>* __restrict__ ptr;
 
-  __device__ legate::Point<DIM_input> operator()(size_t flat_idx) const { return ptr[flat_idx]; }
+  __device__ legate::NDPoint<DIM_input> operator()(size_t flat_idx) const { return ptr[flat_idx]; }
 };
 
 // Stores the rect's low corner and pre-computed pitches for the linearization.
 // Only `lo` is needed at linearization time; `hi` is used on the host side to
 // compute the pitches and is then thrown away. Pitches<DIM-1> holds the
-// row-major strides for a Rect<DIM>; the Pitches<0> specialization makes the
+// row-major strides for a NDRect<DIM>; the Pitches<0> specialization makes the
 // DIM == 1 case a no-storage zero-pitch struct automatically.
 template <int DIM>
 struct LinearizedRectInfo {
-  legate::Point<DIM> lo;
+  legate::NDPoint<DIM> lo;
   Pitches<DIM - 1> pitches;
 
-  __device__ uint64_t linearize(const legate::Point<DIM>& point) const
+  __device__ uint64_t linearize(const legate::NDPoint<DIM>& point) const
   {
     return static_cast<uint64_t>(pitches.flatten_point(point, lo));
   }
@@ -180,9 +180,9 @@ template <int DIM_input>
 [[nodiscard]] Buffer<LinearizedRectInfo<DIM_input>> build_linearized_rect_infos(
   const Buffer<int8_t>& source_rects, size_t num_ranks, cudaStream_t stream)
 {
-  std::vector<legate::Rect<DIM_input>> h_rects(num_ranks);
+  std::vector<legate::NDRect<DIM_input>> h_rects(num_ranks);
   std::vector<LinearizedRectInfo<DIM_input>> h_rect_infos(num_ranks);
-  const size_t rect_bytes = num_ranks * sizeof(legate::Rect<DIM_input>);
+  const size_t rect_bytes = num_ranks * sizeof(legate::NDRect<DIM_input>);
   const size_t info_bytes = num_ranks * sizeof(LinearizedRectInfo<DIM_input>);
 
   CUPYNUMERIC_CHECK_CUDA(cudaMemcpyAsync(
@@ -311,16 +311,16 @@ struct ShuffleDescriptor {
 
 // Used by both gather (partition_rect = local source rect) and scatter
 // (partition_rect = local output rect). The returned Z_COPY buffer holds an
-// array of `num_ranks` Rect<DIM_partition> values, one per rank, in rank order.
+// array of `num_ranks` NDRect<DIM_partition> values, one per rank, in rank order.
 template <int DIM_partition>
 [[nodiscard]] Buffer<int8_t> allgather_partition_rects(
   TaskContext& context,
-  const legate::Rect<DIM_partition>& partition_rect,
+  const legate::NDRect<DIM_partition>& partition_rect,
   ncclComm_t* nccl_comm,
   cudaStream_t stream)
 {
   const size_t num_ranks     = context.get_launch_domain().volume();
-  constexpr size_t rect_size = sizeof(legate::Rect<DIM_partition>);
+  constexpr size_t rect_size = sizeof(legate::NDRect<DIM_partition>);
   // Both buffers are tiny (num_ranks rects total) and each is touched only by a single
   // NCCL operation, so put them in pinned host memory rather than burning FB-resident
   // allocations and a H<->D copy on each.
@@ -347,18 +347,18 @@ template <typename PointLoader, int DIM_input>
 __global__ void assign_target_ranks_kernel(PointLoader loader,
                                            size_t count,
                                            int* target_ranks,
-                                           const legate::Rect<DIM_input>* source_rects,
+                                           const legate::NDRect<DIM_input>* source_rects,
                                            int num_ranks,
                                            int tile_size)
 {
   extern __shared__ char smem_raw[];
-  auto* smem_source_rects = reinterpret_cast<legate::Rect<DIM_input>*>(smem_raw);
+  auto* smem_source_rects = reinterpret_cast<legate::NDRect<DIM_input>*>(smem_raw);
 
   const size_t idx  = global_tid_1d();
   const bool active = idx < count;
   bool found        = false;
 
-  const legate::Point<DIM_input> point = active ? loader(idx) : legate::Point<DIM_input>{};
+  const legate::NDPoint<DIM_input> point = active ? loader(idx) : legate::NDPoint<DIM_input>{};
 
   for (int tile_start = 0; tile_start < num_ranks; tile_start += tile_size) {
     const int this_tile = min(tile_size, num_ranks - tile_start);
@@ -390,7 +390,7 @@ __global__ void assign_target_ranks_kernel(PointLoader loader,
 
 template <int DIM_input, int DIM_output>
 void classify_index_points(
-  const StoreView<AccessMode::Read, legate::Point<DIM_input>, DIM_output>& index,
+  const StoreView<AccessMode::Read, legate::NDPoint<DIM_input>, DIM_output>& index,
   size_t local_index_count,
   int* target_ranks,
   const void* source_rects,
@@ -416,15 +416,15 @@ void classify_index_points(
     return properties.sharedMemPerBlock;
   }();
 
-  const size_t tile_size = max_smem / sizeof(legate::Rect<DIM_input>);
+  const size_t tile_size = max_smem / sizeof(legate::NDRect<DIM_input>);
 
   assert(tile_size > 0);
 
   const size_t smem_size =
     std::min(static_cast<size_t>(num_ranks), static_cast<size_t>(tile_size)) *
-    sizeof(legate::Rect<DIM_input>);
+    sizeof(legate::NDRect<DIM_input>);
 
-  const auto* source_rects_ptr = static_cast<const legate::Rect<DIM_input>*>(source_rects);
+  const auto* source_rects_ptr = static_cast<const legate::NDRect<DIM_input>*>(source_rects);
 
   if (index.is_dense()) {
     assign_target_ranks_kernel<DnsLoader, DIM_input>
@@ -507,7 +507,7 @@ static __global__ void pack_indices_by_rank_warp(const int* target_ranks,
 template <int DIM_input, int DIM_output>
 [[nodiscard]] ShuffleDescriptor create_shuffle_information(
   TaskContext& context,
-  const StoreView<AccessMode::Read, legate::Point<DIM_input>, DIM_output>& index,
+  const StoreView<AccessMode::Read, legate::NDPoint<DIM_input>, DIM_output>& index,
   size_t local_index_count,
   const void* source_rects,
   int* target_ranks,
@@ -672,7 +672,7 @@ inline void gather_round_request_positions(const uint64_t* request_positions_pee
 // `[round_send_prefix[i], round_send_prefix[i+1])` within this slice).
 // Thread `idx` reads `request_positions[idx]` directly; the binary search
 // over `round_send_prefix` recovers the peer only to pick `rect_infos[peer]`
-// for the Point<DIM> -> flat-offset conversion.
+// for the NDPoint<DIM> -> flat-offset conversion.
 template <typename PointLoader, int DIM_input>
 __global__ void linearize_offsets_kernel(PointLoader loader,
                                          const uint64_t* request_positions,
@@ -690,7 +690,7 @@ __global__ void linearize_offsets_kernel(PointLoader loader,
 
   const int peer = find_peer_for_offset(round_send_prefix, num_ranks, idx);
 
-  const legate::Point<DIM_input> point           = loader(request_positions[idx]);
+  const legate::NDPoint<DIM_input> point         = loader(request_positions[idx]);
   const LinearizedRectInfo<DIM_input>& rect_info = rect_infos[peer];
 
   round_send_offsets[idx] = rect_info.linearize(point);
@@ -699,7 +699,7 @@ __global__ void linearize_offsets_kernel(PointLoader loader,
 template <int DIM_input, int DIM_index_outer>
 inline void linearize_and_exchange_offsets(
   TaskContext& context,
-  const StoreView<AccessMode::Read, legate::Point<DIM_input>, DIM_index_outer>& index,
+  const StoreView<AccessMode::Read, legate::NDPoint<DIM_input>, DIM_index_outer>& index,
   const uint64_t* round_request_positions,
   const unsigned long long* round_send_counts,
   const unsigned long long* round_recv_counts,
@@ -795,7 +795,7 @@ inline void linearize_and_exchange_offsets(
 template <typename DataType, int DIM>
 __global__ void pack_data_by_offset_kernel(AccessorRO<DataType, DIM> src_acc,
                                            Pitches<DIM - 1> src_pitches,
-                                           legate::Point<DIM> src_lo,
+                                           legate::NDPoint<DIM> src_lo,
                                            const uint64_t* permutation,
                                            size_t count,
                                            DataType* out)
@@ -941,7 +941,7 @@ inline void exchange_values_requester_to_owner(TaskContext& context,
 template <typename DataType, int DIM_output>
 __global__ void unpack_recv_data_kernel(AccessorRW<DataType, DIM_output> output_acc,
                                         Pitches<DIM_output - 1> output_pitches,
-                                        legate::Point<DIM_output> output_lo,
+                                        legate::NDPoint<DIM_output> output_lo,
                                         const uint64_t* request_indices,
                                         size_t count,
                                         const DataType* recv_data)
@@ -1202,7 +1202,7 @@ template <Type::Code CODE,
           bool IS_GATHER>
 void local_gather_and_exchange(
   TaskContext& context,
-  const StoreView<AccessMode::Read, legate::Point<DIM_input>, DIM_index_outer>& index,
+  const StoreView<AccessMode::Read, legate::NDPoint<DIM_input>, DIM_index_outer>& index,
   const uint64_t* request_positions,
   const ShuffleDescriptor& plan,
   const LinearizedRectInfo<DIM_input>* rect_infos,

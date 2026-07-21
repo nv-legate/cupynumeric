@@ -27,7 +27,7 @@ struct WindowImplBody<VariantKind::OMP, OP_CODE> {
   explicit WindowImplBody(TaskContext context) : context(context) {}
 
   void operator()(
-    AccessorWO<double, 1> out, const Rect<1>& rect, bool dense, int64_t M, double beta) const
+    AccessorWO<double, 1> out, const NDRect<1>& rect, bool dense, int64_t M, double beta) const
   {
     WindowOp<OP_CODE> gen(M, beta);
     if (dense) {

@@ -40,11 +40,11 @@ static constexpr coord_t WARP_SIZE = 32;
 // which is the size of a wrap.
 template <int32_t DIM>
 struct ThreadBlock {
-  void initialize(const Rect<DIM>& domain, int32_t collapsed_dim)
+  void initialize(const NDRect<DIM>& domain, int32_t collapsed_dim)
   {
     auto remaining = static_cast<coord_t>(THREADS_PER_BLOCK);
 
-    Point<DIM> domain_extents;
+    NDPoint<DIM> domain_extents;
     for (int32_t idx = 0; idx < DIM; ++idx) {
       domain_extents[idx] = domain.hi[idx] - domain.lo[idx] + 1;
     }
@@ -83,9 +83,9 @@ struct ThreadBlock {
   }
 
   // Compute a relative coordiate of a given thread
-  __device__ Point<DIM> point(coord_t tid) const
+  __device__ NDPoint<DIM> point(coord_t tid) const
   {
-    Point<DIM> p;
+    NDPoint<DIM> p;
     for (int32_t dim = 0; dim < DIM; ++dim) {
       p[dim] = tid / pitches_[dim];
       tid    = tid % pitches_[dim];
@@ -96,9 +96,9 @@ struct ThreadBlock {
   // Total number of threads
   size_t num_threads_;
   // Number of threads along each dimension
-  Point<DIM> extents_;
+  NDPoint<DIM> extents_;
   // Aggregate number of threads per increment in each dimension
-  Point<DIM> pitches_;
+  NDPoint<DIM> pitches_;
 };
 
 // This class represents a set of concurrent thread blocks. Concurrent thread blocks form
@@ -108,7 +108,7 @@ struct ThreadBlock {
 // volume exceeds the maximum number of CTAs.
 template <int32_t DIM>
 struct ThreadBlocks {
-  void initialize(const Rect<DIM>& domain, int32_t collapsed_dim)
+  void initialize(const NDRect<DIM>& domain, int32_t collapsed_dim)
   {
     collapsed_dim_ = collapsed_dim;
     block_.initialize(domain, collapsed_dim);
@@ -141,9 +141,9 @@ struct ThreadBlocks {
   }
 
   // De-linearized the linearized block id and thread it into an N-dimensional point
-  __device__ Point<DIM> point(coord_t bid, coord_t tid, const Point<DIM>& origin) const
+  __device__ NDPoint<DIM> point(coord_t bid, coord_t tid, const NDPoint<DIM>& origin) const
   {
-    Point<DIM> p = origin;
+    NDPoint<DIM> p = origin;
     for (int32_t dim : dim_order_) {
       p[dim] += (bid / pitches_[dim]) * block_.extents_[dim];
       bid = bid % pitches_[dim];
@@ -167,7 +167,7 @@ struct ThreadBlocks {
     collapsed_dim_stride_ = max_num_concurrent_planes * block_.extents_[collapsed_dim_];
   }
 
-  __device__ inline void next_point(Point<DIM>& point) const
+  __device__ inline void next_point(NDPoint<DIM>& point) const
   {
     point[collapsed_dim_] += collapsed_dim_stride_;
   }
@@ -182,9 +182,9 @@ struct ThreadBlocks {
   // Shape of each thread block
   ThreadBlock<DIM> block_;
   // Number of thread blocks along each dimension
-  Point<DIM> extents_;
+  NDPoint<DIM> extents_;
   // Aggregate number of thread blocks per increment in each dimension
-  Point<DIM> pitches_;
+  NDPoint<DIM> pitches_;
   // Number of concurrent thread blocks
   size_t num_blocks_;
 };
@@ -212,8 +212,8 @@ std::ostream& operator<<(std::ostream& os, const ThreadBlocks<DIM>& blocks)
 
 template <typename REDOP, typename LHS, int32_t DIM>
 static void __device__ __forceinline__ collapse_dims(LHS& result,
-                                                     Point<DIM>& point,
-                                                     const Rect<DIM>& domain,
+                                                     NDPoint<DIM>& point,
+                                                     const NDRect<DIM>& domain,
                                                      int32_t collapsed_dim,
                                                      LHS identity,
                                                      coord_t tid)
@@ -279,18 +279,18 @@ static void __device__ __forceinline__ collapse_dims(LHS& result,
 }
 
 template <typename OP, typename REDOP, typename LHS, typename RHS, int32_t DIM, bool HAS_WHERE>
-static __device__ __forceinline__ Point<DIM> local_reduce(LHS& result,
-                                                          AccessorRO<RHS, DIM> in,
-                                                          AccessorRO<bool, DIM> where,
-                                                          LHS identity,
-                                                          const ThreadBlocks<DIM>& blocks,
-                                                          const Rect<DIM>& domain,
-                                                          int32_t collapsed_dim)
+static __device__ __forceinline__ NDPoint<DIM> local_reduce(LHS& result,
+                                                            AccessorRO<RHS, DIM> in,
+                                                            AccessorRO<bool, DIM> where,
+                                                            LHS identity,
+                                                            const ThreadBlocks<DIM>& blocks,
+                                                            const NDRect<DIM>& domain,
+                                                            int32_t collapsed_dim)
 {
   const coord_t tid = threadIdx.x;
   const coord_t bid = blockIdx.x;
 
-  Point<DIM> point = blocks.point(bid, tid, domain.lo);
+  NDPoint<DIM> point = blocks.point(bid, tid, domain.lo);
   if (!domain.contains(point)) {
     return point;
   }
@@ -318,7 +318,7 @@ static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
                      AccessorRO<bool, DIM> where,
                      LHS identity,
                      ThreadBlocks<DIM> blocks,
-                     Rect<DIM> domain,
+                     NDRect<DIM> domain,
                      int32_t collapsed_dim)
 {
   auto result = identity;
@@ -342,7 +342,7 @@ struct UnaryRedImplBody<VariantKind::GPU, OP_CODE, CODE, DIM, HAS_WHERE> {
   void operator()(AccessorRD<LG_OP, false, DIM> lhs,
                   AccessorRO<RHS, DIM> rhs,
                   AccessorRO<bool, DIM> where,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   const Pitches<DIM - 1>& pitches,
                   int collapsed_dim,
                   size_t volume) const

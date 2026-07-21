@@ -72,9 +72,9 @@ struct NdimageConvolveDispatch {
                 PhysicalStore& output_store,
                 PhysicalStore& input_store,
                 PhysicalStore& weights_store,
-                const Rect<DIM>& input_rect,
-                const Rect<DIM>& out_rect,
-                const Rect<DIM>& weights_rect) const
+                const NDRect<DIM>& input_rect,
+                const NDRect<DIM>& out_rect,
+                const NDRect<DIM>& weights_rect) const
   {
     constexpr int num_batch_dims = BATCHED ? 2 : 0;
 
@@ -93,7 +93,7 @@ struct NdimageConvolveDispatch {
     auto input      = input_store.read_accessor<VAL, DIM>(input_rect);
     auto weights    = weights_store.read_accessor<VAL, DIM>(weights_rect);
     auto fill_value = args.fill_value.value<VAL>();
-    Point<DIM> origins;
+    NDPoint<DIM> origins;
     for (int dim = num_batch_dims; dim < DIM; ++dim) {
       origins[dim] = args.origins[dim - num_batch_dims];
     }

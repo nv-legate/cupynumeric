@@ -36,7 +36,7 @@ struct BinaryOpImplBody<VariantKind::CPU, OP_CODE, CODE, DIM> {
                   AccessorRO<RHS1, DIM> in1,
                   AccessorRO<RHS2, DIM> in2,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   bool dense,
                   bool,
                   bool) const

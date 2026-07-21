@@ -32,9 +32,9 @@ static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   out[idx] = mask[idx] ? in1[idx] : in2[idx];
 }
 
-template <typename WriteAcc, typename MaskAcc, typename ReadAcc, typename Pitches, typename Rect>
+template <typename WriteAcc, typename MaskAcc, typename ReadAcc, typename Pitches, typename NDRect>
 static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM) generic_kernel(
-  size_t volume, WriteAcc out, MaskAcc mask, ReadAcc in1, ReadAcc in2, Pitches pitches, Rect rect)
+  size_t volume, WriteAcc out, MaskAcc mask, ReadAcc in1, ReadAcc in2, Pitches pitches, NDRect rect)
 {
   const size_t idx = global_tid_1d();
   if (idx >= volume) {
@@ -56,7 +56,7 @@ struct WhereImplBody<VariantKind::GPU, CODE, DIM> {
                   AccessorRO<VAL, DIM> in1,
                   AccessorRO<VAL, DIM> in2,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   bool dense) const
   {
     const size_t volume = rect.volume();

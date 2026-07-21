@@ -25,7 +25,7 @@ struct ScanGlobalArgs {
   legate::PhysicalStore sum_vals;
   legate::PhysicalStore out;
   ScanCode op_code;
-  const legate::DomainPoint& partition_index;
+  const legate::Point& partition_index;
 };
 
 class ScanGlobalTask : public CuPyNumericTask<ScanGlobalTask> {

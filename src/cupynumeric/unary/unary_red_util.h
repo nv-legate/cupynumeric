@@ -121,7 +121,7 @@ struct UnaryRedOp<UnaryRedCode::ALL, TYPE_CODE> {
   }
 
   template <int32_t DIM>
-  __CUDA_HD__ static VAL convert(const legate::Point<DIM>&, int32_t, const VAL, const RHS& rhs)
+  __CUDA_HD__ static VAL convert(const legate::NDPoint<DIM>&, int32_t, const VAL, const RHS& rhs)
   {
     return rhs != RHS(0);
   }
@@ -144,7 +144,7 @@ struct UnaryRedOp<UnaryRedCode::ANY, TYPE_CODE> {
   }
 
   template <int32_t DIM>
-  __CUDA_HD__ static VAL convert(const legate::Point<DIM>&, int32_t, const VAL, const RHS& rhs)
+  __CUDA_HD__ static VAL convert(const legate::NDPoint<DIM>&, int32_t, const VAL, const RHS& rhs)
   {
     return rhs != RHS(0);
   }
@@ -167,7 +167,7 @@ struct UnaryRedOp<UnaryRedCode::COUNT_NONZERO, TYPE_CODE> {
   }
 
   template <int32_t DIM>
-  __CUDA_HD__ static VAL convert(const legate::Point<DIM>&, int32_t, const VAL, const RHS& rhs)
+  __CUDA_HD__ static VAL convert(const legate::NDPoint<DIM>&, int32_t, const VAL, const RHS& rhs)
   {
     return static_cast<VAL>(rhs != RHS(0));
   }
@@ -193,7 +193,7 @@ struct UnaryRedOp<UnaryRedCode::MAX, TYPE_CODE> {
   }
 
   template <int32_t DIM>
-  __CUDA_HD__ static VAL convert(const legate::Point<DIM>&, int32_t, const VAL, const RHS& rhs)
+  __CUDA_HD__ static VAL convert(const legate::NDPoint<DIM>&, int32_t, const VAL, const RHS& rhs)
   {
     return rhs;
   }
@@ -216,7 +216,7 @@ struct UnaryRedOp<UnaryRedCode::MIN, TYPE_CODE> {
   }
 
   template <int32_t DIM>
-  __CUDA_HD__ static VAL convert(const legate::Point<DIM>&, int32_t, const VAL, const RHS& rhs)
+  __CUDA_HD__ static VAL convert(const legate::NDPoint<DIM>&, int32_t, const VAL, const RHS& rhs)
   {
     return rhs;
   }
@@ -282,7 +282,7 @@ struct UnaryRedOp<UnaryRedCode::PROD, TYPE_CODE> {
   }
 
   template <int32_t DIM>
-  __CUDA_HD__ static VAL convert(const legate::Point<DIM>&, int32_t, const VAL, const RHS& rhs)
+  __CUDA_HD__ static VAL convert(const legate::NDPoint<DIM>&, int32_t, const VAL, const RHS& rhs)
   {
     return rhs;
   }
@@ -305,7 +305,7 @@ struct UnaryRedOp<UnaryRedCode::SUM, TYPE_CODE> {
   }
 
   template <int32_t DIM>
-  __CUDA_HD__ static VAL convert(const legate::Point<DIM>&, int32_t, const VAL, const RHS& rhs)
+  __CUDA_HD__ static VAL convert(const legate::NDPoint<DIM>&, int32_t, const VAL, const RHS& rhs)
   {
     return rhs;
   }
@@ -328,7 +328,7 @@ struct UnaryRedOp<UnaryRedCode::SUM_SQUARES, TYPE_CODE> {
   }
 
   template <int32_t DIM>
-  __CUDA_HD__ static VAL convert(const legate::Point<DIM>&, int32_t, const VAL, const RHS& rhs)
+  __CUDA_HD__ static VAL convert(const legate::NDPoint<DIM>&, int32_t, const VAL, const RHS& rhs)
   {
     return rhs * rhs;
   }
@@ -351,7 +351,7 @@ struct UnaryRedOp<UnaryRedCode::VARIANCE, TYPE_CODE> {
   }
 
   template <int32_t DIM>
-  __CUDA_HD__ static VAL convert(const legate::Point<DIM>&, int32_t, const VAL, const RHS& rhs)
+  __CUDA_HD__ static VAL convert(const legate::NDPoint<DIM>&, int32_t, const VAL, const RHS& rhs)
   {
     return rhs * rhs;
   }
@@ -374,7 +374,7 @@ struct UnaryRedOp<UnaryRedCode::ARGMAX, TYPE_CODE> {
   }
 
   template <int32_t DIM>
-  __CUDA_HD__ static VAL convert(const legate::Point<DIM>& point,
+  __CUDA_HD__ static VAL convert(const legate::NDPoint<DIM>& point,
                                  int32_t collapsed_dim,
                                  const VAL,
                                  const RHS& rhs)
@@ -383,8 +383,8 @@ struct UnaryRedOp<UnaryRedCode::ARGMAX, TYPE_CODE> {
   }
 
   template <int32_t DIM>
-  __CUDA_HD__ static VAL convert(const legate::Point<DIM>& point,
-                                 const legate::Point<DIM>& shape,
+  __CUDA_HD__ static VAL convert(const legate::NDPoint<DIM>& point,
+                                 const legate::NDPoint<DIM>& shape,
                                  const VAL,
                                  const RHS& rhs)
   {
@@ -411,7 +411,7 @@ struct UnaryRedOp<UnaryRedCode::ARGMIN, TYPE_CODE> {
   }
 
   template <int32_t DIM>
-  __CUDA_HD__ static VAL convert(const legate::Point<DIM>& point,
+  __CUDA_HD__ static VAL convert(const legate::NDPoint<DIM>& point,
                                  int32_t collapsed_dim,
                                  const VAL,
                                  const RHS& rhs)
@@ -420,8 +420,8 @@ struct UnaryRedOp<UnaryRedCode::ARGMIN, TYPE_CODE> {
   }
 
   template <int32_t DIM>
-  __CUDA_HD__ static VAL convert(const legate::Point<DIM>& point,
-                                 const legate::Point<DIM>& shape,
+  __CUDA_HD__ static VAL convert(const legate::NDPoint<DIM>& point,
+                                 const legate::NDPoint<DIM>& shape,
                                  const VAL,
                                  const RHS& rhs)
   {
@@ -452,7 +452,7 @@ struct UnaryRedOp<UnaryRedCode::NANARGMAX, TYPE_CODE, enabled_for_floating<TYPE_
   }
 
   template <int32_t DIM>
-  __CUDA_HD__ static VAL convert(const legate::Point<DIM>& point,
+  __CUDA_HD__ static VAL convert(const legate::NDPoint<DIM>& point,
                                  int32_t collapsed_dim,
                                  const VAL identity,
                                  const RHS& rhs)
@@ -461,8 +461,8 @@ struct UnaryRedOp<UnaryRedCode::NANARGMAX, TYPE_CODE, enabled_for_floating<TYPE_
   }
 
   template <int32_t DIM>
-  __CUDA_HD__ static VAL convert(const legate::Point<DIM>& point,
-                                 const legate::Point<DIM>& shape,
+  __CUDA_HD__ static VAL convert(const legate::NDPoint<DIM>& point,
+                                 const legate::NDPoint<DIM>& shape,
                                  const VAL identity,
                                  const RHS& rhs)
   {
@@ -490,7 +490,7 @@ struct UnaryRedOp<UnaryRedCode::NANARGMIN, TYPE_CODE, enabled_for_floating<TYPE_
   }
 
   template <int32_t DIM>
-  __CUDA_HD__ static VAL convert(const legate::Point<DIM>& point,
+  __CUDA_HD__ static VAL convert(const legate::NDPoint<DIM>& point,
                                  int32_t collapsed_dim,
                                  const VAL identity,
                                  const RHS& rhs)
@@ -499,8 +499,8 @@ struct UnaryRedOp<UnaryRedCode::NANARGMIN, TYPE_CODE, enabled_for_floating<TYPE_
   }
 
   template <int32_t DIM>
-  __CUDA_HD__ static VAL convert(const legate::Point<DIM>& point,
-                                 const legate::Point<DIM>& shape,
+  __CUDA_HD__ static VAL convert(const legate::NDPoint<DIM>& point,
+                                 const legate::NDPoint<DIM>& shape,
                                  const VAL identity,
                                  const RHS& rhs)
   {
@@ -528,7 +528,7 @@ struct UnaryRedOp<UnaryRedCode::NANMIN, TYPE_CODE, enabled_for_floating<TYPE_COD
   }
 
   template <int32_t DIM>
-  __CUDA_HD__ static VAL convert(const legate::Point<DIM>&,
+  __CUDA_HD__ static VAL convert(const legate::NDPoint<DIM>&,
                                  int32_t,
                                  const VAL identity,
                                  const RHS& rhs)
@@ -557,7 +557,7 @@ struct UnaryRedOp<UnaryRedCode::NANMAX, TYPE_CODE, enabled_for_floating<TYPE_COD
   }
 
   template <int32_t DIM>
-  __CUDA_HD__ static VAL convert(const legate::Point<DIM>&,
+  __CUDA_HD__ static VAL convert(const legate::NDPoint<DIM>&,
                                  int32_t,
                                  const VAL identity,
                                  const RHS& rhs)
@@ -591,7 +591,7 @@ struct UnaryRedOp<UnaryRedCode::NANPROD, TYPE_CODE, enabled_for_floating_or_comp
   }
 
   template <int32_t DIM>
-  __CUDA_HD__ static VAL convert(const legate::Point<DIM>&,
+  __CUDA_HD__ static VAL convert(const legate::NDPoint<DIM>&,
                                  int32_t,
                                  const VAL identity,
                                  const RHS& rhs)
@@ -625,7 +625,7 @@ struct UnaryRedOp<UnaryRedCode::NANSUM, TYPE_CODE, enabled_for_floating_or_compl
   }
 
   template <int32_t DIM>
-  __CUDA_HD__ static VAL convert(const legate::Point<DIM>&,
+  __CUDA_HD__ static VAL convert(const legate::NDPoint<DIM>&,
                                  int32_t,
                                  const VAL identity,
                                  const RHS& rhs)

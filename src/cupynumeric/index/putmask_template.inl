@@ -40,7 +40,7 @@ struct Putmask {
   VALUES values;
   const T* valptr;
   Pitches<DIM - 1> pitches;
-  Rect<DIM> rect;
+  NDRect<DIM> rect;
   bool dense;
   size_t volume;
   TaskContext context;

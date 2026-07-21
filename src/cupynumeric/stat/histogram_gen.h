@@ -46,7 +46,7 @@ decltype(auto) get_raw_ptr(Buffer<element_t>& v)
 //
 template <typename VAL>
 std::tuple<size_t, const VAL*> get_accessor_ptr(const AccessorRO<VAL, 1>& src_acc,
-                                                const Rect<1>& src_rect)
+                                                const NDRect<1>& src_rect)
 {
   size_t src_strides[1];
   const VAL* src_ptr = src_acc.ptr(src_rect, src_strides);
@@ -62,7 +62,7 @@ std::tuple<size_t, const VAL*> get_accessor_ptr(const AccessorRO<VAL, 1>& src_ac
 //
 template <typename VAL>
 std::tuple<size_t, VAL*> get_accessor_ptr(const AccessorRD<SumReduction<VAL>, true, 1>& src_acc,
-                                          const Rect<1>& src_rect)
+                                          const NDRect<1>& src_rect)
 {
   size_t src_strides[1];
   VAL* src_ptr = src_acc.ptr(src_rect, src_strides);
@@ -79,7 +79,7 @@ std::tuple<size_t, VAL*> get_accessor_ptr(const AccessorRD<SumReduction<VAL>, tr
 template <typename VAL, typename exe_policy_t>
 std::tuple<size_t, Buffer<VAL>, const VAL*> make_accessor_copy(exe_policy_t exe_pol,
                                                                const AccessorRO<VAL, 1>& src_acc,
-                                                               const Rect<1>& src_rect)
+                                                               const NDRect<1>& src_rect)
 {
   size_t src_strides[1];
   const VAL* src_ptr = src_acc.ptr(src_rect, src_strides);

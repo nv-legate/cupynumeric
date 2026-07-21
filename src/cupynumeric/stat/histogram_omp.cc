@@ -50,13 +50,13 @@ struct HistogramImplBody<VariantKind::OMP, CODE> {
   //
   // template <typename BinType = VAL, typename WeightType = VAL>
   void operator()(const AccessorRO<VAL, 1>& src,
-                  const Rect<1>& src_rect,
+                  const NDRect<1>& src_rect,
                   const AccessorRO<BinType, 1>& bins,
-                  const Rect<1>& bins_rect,
+                  const NDRect<1>& bins_rect,
                   const AccessorRO<WeightType, 1>& weights,
-                  const Rect<1>& weights_rect,
+                  const NDRect<1>& weights_rect,
                   const AccessorRD<SumReduction<WeightType>, true, 1>& result,
-                  const Rect<1>& result_rect) const
+                  const NDRect<1>& result_rect) const
   {
     auto exe_pol = thrust::omp::par;
 #ifdef _USE_THRUST_

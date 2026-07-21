@@ -36,7 +36,7 @@ struct WrapImpl {
   void operator()(WrapArgs& args) const
   {
     auto rect_out = args.out.shape<1>();  // output array is always 1D
-    auto out      = args.out.write_accessor<Point<DIM>, 1>(rect_out);
+    auto out      = args.out.write_accessor<NDPoint<DIM>, 1>(rect_out);
 
     Pitches<0> pitches_out;
     size_t volume_out = pitches_out.flatten(rect_out);
@@ -50,12 +50,12 @@ struct WrapImpl {
     bool dense = false;
 #endif
 
-    Point<DIM> point_lo, point_hi;
+    NDPoint<DIM> point_lo, point_hi;
     for (int dim = 0; dim < DIM; ++dim) {
       point_lo[dim] = 0;
       point_hi[dim] = args.shape[dim] - 1;
     }
-    Rect<DIM> rect_base(point_lo, point_hi);
+    NDRect<DIM> rect_base(point_lo, point_hi);
 
     Pitches<DIM - 1> pitches_base{};
     size_t volume_base = pitches_base.flatten(rect_base);
@@ -85,7 +85,7 @@ struct WrapImpl {
 template <VariantKind KIND>
 static void wrap_template(TaskContext& context)
 {
-  auto shape        = context.scalar(0).value<DomainPoint>();
+  auto shape        = context.scalar(0).value<Point>();
   int dim           = std::max(1, static_cast<int>(shape.dim()));
   bool has_input    = context.scalar(1).value<bool>();
   bool check_bounds = context.scalar(2).value<bool>();

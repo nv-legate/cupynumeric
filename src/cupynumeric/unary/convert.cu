@@ -22,9 +22,9 @@
 
 namespace cupynumeric {
 
-template <typename Function, typename ReadAcc, typename WriteAcc, typename Pitches, typename Rect>
-static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
-  generic_kernel(size_t volume, Function func, WriteAcc out, ReadAcc in, Pitches pitches, Rect rect)
+template <typename Function, typename ReadAcc, typename WriteAcc, typename Pitches, typename NDRect>
+static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM) generic_kernel(
+  size_t volume, Function func, WriteAcc out, ReadAcc in, Pitches pitches, NDRect rect)
 {
   const size_t idx = global_tid_1d();
   if (idx >= volume) {
@@ -47,7 +47,7 @@ struct ConvertImplBody<VariantKind::GPU, NAN_OP, DST_TYPE, SRC_TYPE, DIM> {
                   AccessorWO<DST, DIM> out,
                   AccessorRO<SRC, DIM> in,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   bool dense) const
   {
     const size_t volume = rect.volume();

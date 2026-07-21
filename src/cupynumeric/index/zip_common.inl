@@ -17,7 +17,7 @@
 #pragma once
 
 // Shared helpers used by both zipgather and zipscatter tasks. Gather and
-// scatter compute the same source-side Point<N> from a base Point<DIM> plus
+// scatter compute the same source-side NDPoint<N> from a base NDPoint<DIM> plus
 // per-dim index arrays — only the read/write direction differs — so these
 // pieces live in a neutral header rather than under either side.
 
@@ -28,7 +28,9 @@ namespace cupynumeric {
 using namespace legate;
 
 template <int32_t DIM>
-inline bool is_dense_row_major(const Point<DIM>& strides, const Rect<DIM>& rect, size_t elem_size)
+inline bool is_dense_row_major(const NDPoint<DIM>& strides,
+                               const NDRect<DIM>& rect,
+                               size_t elem_size)
 {
   size_t expected = elem_size;
   for (int d = DIM - 1; d >= 0; --d) {
@@ -40,14 +42,14 @@ inline bool is_dense_row_major(const Point<DIM>& strides, const Rect<DIM>& rect,
   return true;
 }
 
-// Loads index values from a per-dim accessor at a Point<DIM>. Storage is
+// Loads index values from a per-dim accessor at a NDPoint<DIM>. Storage is
 // templated so the same struct works for std::vector<AccessorRO<...>> on the
 // CPU/OMP path and Buffer<AccessorRO<...>, 1> on the GPU path.
 template <int DIM, typename Storage>
 struct SparseIndexLoader {
   Storage index_arrays;
 
-  LEGATE_HOST_DEVICE int64_t load(size_t dim, const Point<DIM>& p, size_t /*idx*/) const
+  LEGATE_HOST_DEVICE int64_t load(size_t dim, const NDPoint<DIM>& p, size_t /*idx*/) const
   {
     return index_arrays[dim][p];
   }
@@ -59,13 +61,13 @@ template <int DIM, typename Storage>
 struct DenseIndexLoader {
   Storage index_ptrs;
 
-  LEGATE_HOST_DEVICE int64_t load(size_t dim, const Point<DIM>& /*p*/, size_t idx) const
+  LEGATE_HOST_DEVICE int64_t load(size_t dim, const NDPoint<DIM>& /*p*/, size_t idx) const
   {
     return index_ptrs[dim][idx];
   }
 };
 
-// Builds the source-side Point<N> consumed by zip / zipgather / zipscatter
+// Builds the source-side NDPoint<N> consumed by zip / zipgather / zipscatter
 // kernels.
 //
 // When narrays == N every output dimension is provided by an index array.
@@ -77,16 +79,16 @@ struct DenseIndexLoader {
 // pass a lambda that may signal out-of-bounds; the GPU variant passes a
 // device functor wrapping compute_idx_cuda.
 template <int DIM, int N, typename Loader, typename ComputeIndexFn>
-LEGATE_HOST_DEVICE inline Point<N> build_source_point(const Point<DIM>& p,
-                                                      const Loader& loader,
-                                                      size_t flat_idx,
-                                                      int64_t narrays,
-                                                      int64_t key_dim,
-                                                      int64_t start_index,
-                                                      const Point<N>& shape,
-                                                      const ComputeIndexFn& compute_index)
+LEGATE_HOST_DEVICE inline NDPoint<N> build_source_point(const NDPoint<DIM>& p,
+                                                        const Loader& loader,
+                                                        size_t flat_idx,
+                                                        int64_t narrays,
+                                                        int64_t key_dim,
+                                                        int64_t start_index,
+                                                        const NDPoint<N>& shape,
+                                                        const ComputeIndexFn& compute_index)
 {
-  Point<N> new_point;
+  NDPoint<N> new_point;
 
   if (narrays == N) {
     for (size_t i = 0; i < N; ++i) {

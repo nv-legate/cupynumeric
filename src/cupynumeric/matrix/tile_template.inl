@@ -25,10 +25,10 @@ namespace cupynumeric {
 using namespace legate;
 
 template <int32_t OUT_DIM, int32_t IN_DIM>
-__CUDA_HD__ inline Point<IN_DIM> get_tile_point(const Point<OUT_DIM>& point,
-                                                const Point<IN_DIM>& strides)
+__CUDA_HD__ inline NDPoint<IN_DIM> get_tile_point(const NDPoint<OUT_DIM>& point,
+                                                  const NDPoint<IN_DIM>& strides)
 {
-  Point<IN_DIM> result;
+  NDPoint<IN_DIM> result;
   for (int32_t out_idx = OUT_DIM - 1, in_idx = IN_DIM - 1; in_idx >= 0; --out_idx, --in_idx) {
     result[in_idx] = point[out_idx] % strides[in_idx];
   }
@@ -54,8 +54,8 @@ struct TileImpl {
       return;
     }
 
-    const auto in_rect       = args.in.shape<IN_DIM>();
-    Point<IN_DIM> in_strides = in_rect.hi + Point<IN_DIM>::ones();
+    const auto in_rect         = args.in.shape<IN_DIM>();
+    NDPoint<IN_DIM> in_strides = in_rect.hi + NDPoint<IN_DIM>::ones();
 
     auto out = args.out.write_accessor<VAL, OUT_DIM>();
     auto in  = args.in.read_accessor<VAL, IN_DIM>();

@@ -26,7 +26,7 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   generic_kernel(size_t volume,
                  AccessorWO<VAL, DIM> out,
                  const Pitches<DIM - 1> pitches,
-                 const Rect<DIM> rect,
+                 const NDRect<DIM> rect,
                  const std::array<VAL, DIM - 1> starts,
                  const std::array<VAL, DIM - 1> steps)
 {
@@ -49,7 +49,7 @@ struct MGridImplBody<VariantKind::GPU, VAL, DIM> {
 
   void operator()(const AccessorWO<VAL, DIM>& out,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   const std::array<VAL, DIM - 1>& starts,
                   const std::array<VAL, DIM - 1>& steps) const
   {

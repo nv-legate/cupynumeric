@@ -149,7 +149,7 @@ struct UnaryCopyImpl {
   template <int POINT_DIM, int DIM>
   void operator()(UnaryOpArgs& args) const
   {
-    using VAL = Point<POINT_DIM>;
+    using VAL = NDPoint<POINT_DIM>;
     execute_copy<VAL, DIM>(args);
   }
 

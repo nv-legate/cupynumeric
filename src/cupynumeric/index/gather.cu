@@ -28,8 +28,8 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   gather_kernel_dense(char* out_bytes,
                       const char* src_bytes,
                       size_t elem_size,
-                      Point<SRC_DIM> src_byte_strides,
-                      const Point<SRC_DIM>* idx_ptr,
+                      NDPoint<SRC_DIM> src_byte_strides,
+                      const NDPoint<SRC_DIM>* idx_ptr,
                       size_t volume)
 {
   const size_t tid = global_tid_1d();
@@ -46,10 +46,10 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   gather_kernel_sparse(char* out_bytes,
                        const char* src_bytes,
                        size_t elem_size,
-                       Point<SRC_DIM> src_byte_strides,
-                       AccessorRO<Point<SRC_DIM>, OUT_DIM> idx_acc,
+                       NDPoint<SRC_DIM> src_byte_strides,
+                       AccessorRO<NDPoint<SRC_DIM>, OUT_DIM> idx_acc,
                        Pitches<OUT_DIM - 1> out_pitches,
-                       Point<OUT_DIM> out_lo,
+                       NDPoint<OUT_DIM> out_lo,
                        size_t volume)
 {
   const size_t tid = global_tid_1d();
@@ -67,11 +67,11 @@ template <int32_t OUT_DIM, int32_t SRC_DIM>
 static void gather_impl(char* out_bytes,
                         const char* src_bytes,
                         size_t elem_size,
-                        Point<SRC_DIM> src_byte_strides,
-                        AccessorRO<Point<SRC_DIM>, OUT_DIM> idx_acc,
+                        NDPoint<SRC_DIM> src_byte_strides,
+                        AccessorRO<NDPoint<SRC_DIM>, OUT_DIM> idx_acc,
                         bool dense,
-                        Rect<OUT_DIM> out_rect,
-                        Rect<OUT_DIM> idx_rect,
+                        NDRect<OUT_DIM> out_rect,
+                        NDRect<OUT_DIM> idx_rect,
                         cudaStream_t stream)
 {
   Pitches<OUT_DIM - 1> out_pitches;
@@ -109,15 +109,15 @@ struct GatherDimDispatchGPU {
     LEGATE_ASSERT(out_rect == idx_rect);
     const auto src_rect = source.shape<SRC_DIM>();
 
-    const auto idx_acc = indices.read_accessor<Point<SRC_DIM>, OUT_DIM>(idx_rect);
+    const auto idx_acc = indices.read_accessor<NDPoint<SRC_DIM>, OUT_DIM>(idx_rect);
 
     // Obtain raw byte pointer and strides for the source store.
-    Point<SRC_DIM> src_bstrides;
+    NDPoint<SRC_DIM> src_bstrides;
     const auto src_byte_acc = source.read_accessor<int8_t, SRC_DIM, false>(src_rect);
     const char* src_bytes = reinterpret_cast<const char*>(src_byte_acc.ptr(src_rect, src_bstrides));
 
     // Obtain raw byte pointer and strides for the output store.
-    Point<OUT_DIM> out_bstrides;
+    NDPoint<OUT_DIM> out_bstrides;
     const auto out_byte_acc = output.write_accessor<int8_t, OUT_DIM, false>(out_rect);
     char* out_bytes         = reinterpret_cast<char*>(out_byte_acc.ptr(out_rect, out_bstrides));
 

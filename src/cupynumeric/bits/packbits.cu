@@ -22,14 +22,14 @@ namespace cupynumeric {
 
 using namespace legate;
 
-template <typename PackOP, typename WriteAcc, typename ReadAcc, typename Pitches, typename Point>
+template <typename PackOP, typename WriteAcc, typename ReadAcc, typename Pitches, typename NDPoint>
 static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   generic_kernel(size_t volume,
                  PackOP pack,
                  WriteAcc out,
                  ReadAcc in,
                  Pitches pitches,
-                 Point lo,
+                 NDPoint lo,
                  int64_t in_hi_axis,
                  uint32_t axis)
 {
@@ -50,8 +50,8 @@ struct PackbitsImplBody<VariantKind::GPU, CODE, DIM, BITORDER> {
 
   void operator()(const AccessorWO<uint8_t, DIM>& out,
                   const AccessorRO<VAL, DIM>& in,
-                  const Rect<DIM>& aligned_rect,
-                  const Rect<DIM>& unaligned_rect,
+                  const NDRect<DIM>& aligned_rect,
+                  const NDRect<DIM>& unaligned_rect,
                   const Pitches<DIM - 1>& aligned_pitches,
                   const Pitches<DIM - 1>& unaligned_pitches,
                   size_t aligned_volume,

@@ -22,13 +22,13 @@ namespace cupynumeric {
 
 template <typename VAL>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
-  eye_kernel(const AccessorWO<VAL, 2> out, const Point<2> start, const size_t max)
+  eye_kernel(const AccessorWO<VAL, 2> out, const NDPoint<2> start, const size_t max)
 {
   const size_t offset = blockIdx.x * blockDim.x + threadIdx.x;
   if (offset >= max) {
     return;
   }
-  out[Point<2>(start[0] + offset, start[1] + offset)] = 1;
+  out[NDPoint<2>(start[0] + offset, start[1] + offset)] = 1;
 }
 
 template <typename VAL>
@@ -37,7 +37,7 @@ struct EyeImplBody<VariantKind::GPU, VAL> {
   explicit EyeImplBody(TaskContext context) : context(context) {}
 
   void operator()(const AccessorWO<VAL, 2>& out,
-                  const Point<2>& start,
+                  const NDPoint<2>& start,
                   const coord_t distance) const
   {
     const size_t blocks = (distance + THREADS_PER_BLOCK - 1) / THREADS_PER_BLOCK;

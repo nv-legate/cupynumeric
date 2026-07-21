@@ -1776,9 +1776,9 @@ void sample_sort_nccl_nd(
     merged_result.segments.destroy();
     if (argsort) {
       merged_result.values.destroy();
-      output_array_unbound.bind_data(merged_result.indices, Point<1>(merged_result.size));
+      output_array_unbound.bind_data(merged_result.indices, NDPoint<1>(merged_result.size));
     } else {
-      output_array_unbound.bind_data(merged_result.values, Point<1>(merged_result.size));
+      output_array_unbound.bind_data(merged_result.values, NDPoint<1>(merged_result.size));
     }
   }
 }
@@ -1802,7 +1802,7 @@ struct SortImplBody<VariantKind::GPU, CODE, DIM> {
                   const legate::PhysicalStore& input_array,
                   legate::PhysicalStore& output_array,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   const size_t volume,
                   const size_t segment_size_l,
                   const size_t segment_size_g,
@@ -1925,9 +1925,9 @@ struct SortImplBody<VariantKind::GPU, CODE, DIM> {
         // edge case where we have an unbound store but only 1 GPU was assigned with the task
         if (argsort) {
           local_sorted.values.destroy();
-          output_array.bind_data(local_sorted.indices, Point<1>(local_sorted.size));
+          output_array.bind_data(local_sorted.indices, NDPoint<1>(local_sorted.size));
         } else {
-          output_array.bind_data(local_sorted.values, Point<1>(local_sorted.size));
+          output_array.bind_data(local_sorted.values, NDPoint<1>(local_sorted.size));
         }
       }
     } else if (argsort) {

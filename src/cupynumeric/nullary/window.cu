@@ -41,7 +41,7 @@ static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
     return;
   }
   idx += lo;
-  Point<1> point(idx);
+  NDPoint<1> point(idx);
   out[point] = gen(idx);
 }
 
@@ -50,8 +50,11 @@ struct WindowImplBody<VariantKind::GPU, OP_CODE> {
   TaskContext context;
   explicit WindowImplBody(TaskContext context) : context(context) {}
 
-  void operator()(
-    const AccessorWO<double, 1>& out, const Rect<1>& rect, bool dense, int64_t M, double beta) const
+  void operator()(const AccessorWO<double, 1>& out,
+                  const NDRect<1>& rect,
+                  bool dense,
+                  int64_t M,
+                  double beta) const
   {
     WindowOp<OP_CODE> gen(M, beta);
     auto stream = context.get_task_stream();

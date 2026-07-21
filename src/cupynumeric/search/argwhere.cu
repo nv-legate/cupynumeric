@@ -27,7 +27,7 @@ static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   argwhere_kernel(size_t volume,
                   AccessorRO<VAL, DIM> in,
                   Pitches<DIM - 1> pitches,
-                  Point<DIM> origin,
+                  NDPoint<DIM> origin,
                   Buffer<int64_t> offsets,
                   Buffer<int64_t, 2> output,
                   int32_t actual_ndim)
@@ -41,7 +41,7 @@ static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   if (in[in_p] != VAL(0)) {
     auto offset = offsets[tid];
     for (int32_t dim = 0; dim < actual_ndim; ++dim) {
-      output[Point<2>(offset, dim)] = in_p[dim];
+      output[NDPoint<2>(offset, dim)] = in_p[dim];
     }
   }
 }
@@ -56,7 +56,7 @@ struct ArgWhereImplBody<VariantKind::GPU, CODE, DIM> {
   void operator()(legate::PhysicalStore& out_array,
                   AccessorRO<VAL, DIM> input,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   size_t volume,
                   int32_t actual_ndim) const
   {
@@ -66,7 +66,7 @@ struct ArgWhereImplBody<VariantKind::GPU, CODE, DIM> {
     auto size    = compute_offsets(input, pitches, rect, volume, offsets, stream);
     CUPYNUMERIC_CHECK_CUDA_STREAM(stream);
 
-    auto out = out_array.create_output_buffer<int64_t, 2>(Point<2>(size, actual_ndim), true);
+    auto out = out_array.create_output_buffer<int64_t, 2>(NDPoint<2>(size, actual_ndim), true);
 
     if (size > 0) {
       const size_t blocks = (volume + THREADS_PER_BLOCK - 1) / THREADS_PER_BLOCK;

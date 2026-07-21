@@ -56,7 +56,7 @@ struct ConvolveImpl {
     // This is valid only because we colocate all shifted images with the main tile
     auto input = args.inputs[0].read_accessor<VAL, DIM>(input_subrect);
 
-    Rect<DIM> root_rect(args.root_domain);
+    NDRect<DIM> root_rect(args.root_domain);
     ConvolveImplBody<KIND, CODE, DIM>{context}(
       out, filter, input, root_rect, subrect, filter_rect, args.method);
   }
@@ -82,14 +82,14 @@ static void convolve_template(TaskContext& context)
     args.inputs.push_back(std::move(inputs[idx]));
   }
 
-  auto shape            = context.scalar(0).value<DomainPoint>();
+  auto shape            = context.scalar(0).value<Point>();
   const auto shape_ndim = static_cast<int32_t>(shape.dim());
-  auto lo               = DomainPoint::zeroes(shape_ndim);
-  auto hi               = DomainPoint::zeroes(shape_ndim);
+  auto lo               = Point::zeroes(shape_ndim);
+  auto hi               = Point::zeroes(shape_ndim);
   for (int32_t dim = 0; dim < shape_ndim; ++dim) {
     hi[dim] = shape[dim] - 1;
   }
-  args.root_domain = Domain{lo, hi};
+  args.root_domain = Rect{lo, hi};
 
   args.method = static_cast<CuPyNumericConvolveMethod>(context.scalar(1).value<std::int32_t>());
 
@@ -97,8 +97,8 @@ static void convolve_template(TaskContext& context)
 }
 
 template <typename VAL, int DIM>
-static unsigned compute_output_tile(Point<DIM>& tile,
-                                    const Point<DIM>& bounds,
+static unsigned compute_output_tile(NDPoint<DIM>& tile,
+                                    const NDPoint<DIM>& bounds,
                                     const size_t min_last_elements,
                                     const size_t target_volume)
 {
@@ -169,9 +169,9 @@ static unsigned compute_output_tile(Point<DIM>& tile,
 }
 
 template <typename VAL, int DIM>
-static unsigned compute_filter_tile(Point<DIM>& tile,
-                                    const Point<DIM>& bounds,
-                                    const Point<DIM>& output,
+static unsigned compute_filter_tile(NDPoint<DIM>& tile,
+                                    const NDPoint<DIM>& bounds,
+                                    const NDPoint<DIM>& output,
                                     const size_t max_size)
 {
   for (int d = 0; d < DIM; d++) {
@@ -237,9 +237,9 @@ static unsigned compute_filter_tile(Point<DIM>& tile,
 }
 
 template <typename VAL, int DIM>
-static unsigned roundup_tile(Point<DIM>& tile,
-                             const Point<DIM>& bounds,
-                             const Point<DIM>& padding,
+static unsigned roundup_tile(NDPoint<DIM>& tile,
+                             const NDPoint<DIM>& bounds,
+                             const NDPoint<DIM>& padding,
                              const unsigned max_size)
 {
   if (DIM == 1) {

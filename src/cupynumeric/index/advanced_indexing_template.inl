@@ -66,7 +66,7 @@ struct AdvancedIndexingImpl {
     }
 
     if (args.is_set) {
-      AdvancedIndexingImplBody<KIND, CODE, IN_DIM, OUT_DIM, Point<IN_DIM>>{context}(
+      AdvancedIndexingImplBody<KIND, CODE, IN_DIM, OUT_DIM, NDPoint<IN_DIM>>{context}(
         args.output, input_arr, index_arr, input_pitches, input_rect, volume, skip_size);
     } else {
       AdvancedIndexingImplBody<KIND, CODE, IN_DIM, OUT_DIM, VAL>{context}(
@@ -95,7 +95,7 @@ struct AdvancedIndexingDispatcher {
 template <VariantKind KIND>
 static void advanced_indexing_template(TaskContext& context)
 {
-  // is_set flag is used to fill Point<N> field for in-place assignment operation
+  // is_set flag is used to fill NDPoint<N> field for in-place assignment operation
   bool is_set = context.scalar(0).value<bool>();
   AdvancedIndexingArgs args{context.output(0), context.input(0), context.input(1), is_set};
 

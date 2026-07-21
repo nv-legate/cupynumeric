@@ -1369,7 +1369,7 @@ struct BitGeneratorImplBody {
                   uint64_t seed,   // to allow for lazy initialization, seed is always passed
                   uint32_t flags,  // for future use - ordering, etc.
                   BitGeneratorDistribution distribution,
-                  const DomainPoint& strides,
+                  const Point& strides,
                   std::vector<int64_t> intparams,
                   std::vector<float> floatparams,
                   std::vector<double> doubleparams,

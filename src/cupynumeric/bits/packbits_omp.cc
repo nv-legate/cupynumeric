@@ -30,8 +30,8 @@ struct PackbitsImplBody<VariantKind::OMP, CODE, DIM, BITORDER> {
 
   void operator()(const AccessorWO<uint8_t, DIM>& out,
                   const AccessorRO<VAL, DIM>& in,
-                  const Rect<DIM>& aligned_rect,
-                  const Rect<DIM>& unaligned_rect,
+                  const NDRect<DIM>& aligned_rect,
+                  const NDRect<DIM>& unaligned_rect,
                   const Pitches<DIM - 1>& aligned_pitches,
                   const Pitches<DIM - 1>& unaligned_pitches,
                   size_t aligned_volume,

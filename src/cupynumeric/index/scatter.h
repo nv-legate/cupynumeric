@@ -27,7 +27,7 @@ namespace cupynumeric {
 //
 // - Output 0: result array  (type T,              dimensionality OUT_DIM)
 // - Input 0:  source array  (type T,              dimensionality SRC_DIM)
-// - Input 1:  index array   (type Point<OUT_DIM>, dimensionality SRC_DIM)
+// - Input 1:  index array   (type NDPoint<OUT_DIM>, dimensionality SRC_DIM)
 
 class ScatterTask : public CuPyNumericTask<ScatterTask> {
  public:

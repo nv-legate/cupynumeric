@@ -27,12 +27,12 @@ struct EyeImplBody<VariantKind::OMP, VAL> {
   explicit EyeImplBody(TaskContext context) : context(context) {}
 
   void operator()(const AccessorWO<VAL, 2>& out,
-                  const Point<2>& start,
+                  const NDPoint<2>& start,
                   const coord_t distance) const
   {
 #pragma omp parallel for
     for (coord_t idx = 0; idx < distance; idx++) {
-      out[Point<2>(start[0] + idx, start[1] + idx)] = VAL{1};
+      out[NDPoint<2>(start[0] + idx, start[1] + idx)] = VAL{1};
     }
   }
 };

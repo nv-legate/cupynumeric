@@ -37,7 +37,7 @@ struct SortImplBody<VariantKind::OMP, CODE, DIM> {
                   const legate::PhysicalStore& input_array,
                   legate::PhysicalStore& output_array,
                   const Pitches<DIM - 1>& pitches,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   const size_t volume,
                   const size_t segment_size_l,
                   const size_t segment_size_g,

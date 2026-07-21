@@ -92,7 +92,7 @@ int64_t histogramdd_points_to_bins(const exe_policy_t& policy,
       int64_t point_bin = 0;
       for (int64_t d = 0; d < num_dims; d++) {
         auto& [dim_edges, last_edge] = edges_array[d];
-        auto x                       = (edge_t)points[Point<2>(point_idx, d + first_dim)];
+        auto x                       = (edge_t)points[NDPoint<2>(point_idx, d + first_dim)];
 
         point_bin *= last_edge;
         if (!(x == x) || x < dim_edges[0] || x > dim_edges[last_edge]) {
@@ -187,7 +187,7 @@ size_t histogramdd_bin_weights(const exe_policy_t& policy,
                     thrust::make_counting_iterator<int64_t>(num_points),
                     weights_array,
                     [weights_acc, weights_rect] LEGATE_HOST_DEVICE(int64_t i) {
-                      return (output_t)weights_acc[Point<2>(weights_rect.lo[0] + i, 0)];
+                      return (output_t)weights_acc[NDPoint<2>(weights_rect.lo[0] + i, 0)];
                     });
 
   thrust::sort_by_key(

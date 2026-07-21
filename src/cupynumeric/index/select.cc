@@ -32,7 +32,7 @@ struct SelectImplBody<VariantKind::CPU, CODE, DIM> {
                   const std::vector<AccessorRO<bool, DIM>>& condlist,
                   const std::vector<AccessorRO<VAL, DIM>>& choicelist,
                   VAL default_val,
-                  const Rect<DIM>& rect,
+                  const NDRect<DIM>& rect,
                   const Pitches<DIM - 1>& pitches,
                   bool dense) const
   {
