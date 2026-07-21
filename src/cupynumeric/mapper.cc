@@ -24,11 +24,6 @@ using namespace legate::mapping;
 
 namespace cupynumeric {
 
-Scalar CuPyNumericMapper::tunable_value(TunableID tunable_id)
-{
-  LEGATE_ABORT("cuPyNumeric does not use any tunable values");
-}
-
 std::vector<StoreMapping> CuPyNumericMapper::store_mappings(
   const mapping::Task&, const std::vector<mapping::StoreTarget>&)
 {
