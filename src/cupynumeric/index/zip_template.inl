@@ -117,7 +117,7 @@ static void zip_template(TaskContext& context)
 // falls outside its corresponding extent in `shape`. Each thread sweeps
 // `iters` chunks of `volume` so we can launch with a capped grid size.
 // Shared between ZipTask and ZipGatherTask GPU variants.
-template <typename Output, int DIM>
+template <typename Output, int DIM, int N>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   index_bounds_check_kernel(Output out,
                             const Buffer<AccessorRO<int64_t, DIM>, 1> index_arrays,
@@ -127,7 +127,7 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
                             const Pitches<DIM - 1> pitches,
                             const int64_t narrays,
                             const int64_t start_index,
-                            const DomainPoint shape)
+                            const Point<N> shape)
 {
   bool value = false;
   for (size_t i = 0; i < iters; ++i) {
@@ -149,7 +149,7 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
 // Host-side wrapper used by both ZipTask and ZipGatherTask GPU variants.
 // Throws a legate::TaskException if any index in the supplied arrays is out
 // of range for its corresponding extent in `shape`.
-template <int DIM>
+template <int DIM, int N>
 inline void check_index_arrays_out_of_bounds(
   const Buffer<AccessorRO<int64_t, DIM>, 1>& index_arrays,
   const int64_t volume,
@@ -163,14 +163,18 @@ inline void check_index_arrays_out_of_bounds(
   const size_t blocks     = (volume + THREADS_PER_BLOCK - 1) / THREADS_PER_BLOCK;
   const size_t shmem_size = THREADS_PER_BLOCK / 32 * sizeof(bool);
 
+  // DomainPoint::operator[] is host-only, so materialize a device-friendly
+  // Point<N> (the indexed array's dimensionality) to index inside the kernel.
+  const Point<N> shape_point = shape;
+
   DeviceScalarReductionBuffer<SumReduction<bool>> out_of_bounds(stream);
   if (blocks >= MAX_REDUCTION_CTAS) {
     const size_t iters = (blocks + MAX_REDUCTION_CTAS - 1) / MAX_REDUCTION_CTAS;
     index_bounds_check_kernel<<<MAX_REDUCTION_CTAS, THREADS_PER_BLOCK, shmem_size, stream>>>(
-      out_of_bounds, index_arrays, volume, iters, rect, pitches, narrays, start_index, shape);
+      out_of_bounds, index_arrays, volume, iters, rect, pitches, narrays, start_index, shape_point);
   } else {
     index_bounds_check_kernel<<<blocks, THREADS_PER_BLOCK, shmem_size, stream>>>(
-      out_of_bounds, index_arrays, volume, 1, rect, pitches, narrays, start_index, shape);
+      out_of_bounds, index_arrays, volume, 1, rect, pitches, narrays, start_index, shape_point);
   }
   CUPYNUMERIC_CHECK_CUDA_STREAM(stream);
 

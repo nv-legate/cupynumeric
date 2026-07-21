@@ -110,13 +110,13 @@ struct ScanLocalImplBody<VariantKind::GPU, OP_CODE, CODE, DIM> {
 
     auto stream = context.get_task_stream();
 
-    Point<DIM> extents = rect.hi - rect.lo + Point<DIM>::ONES();
+    Point<DIM> extents = rect.hi - rect.lo + Point<DIM>::ones();
     extents[DIM - 1]   = 1;  // one element along scan axis
 
     scan_impl(func, volume, outptr, inptr, stride, stream);
 
     auto sum_valsptr =
-      sum_vals.create_output_buffer<VAL, DIM>(extents, true).ptr(Point<DIM>::ZEROES());
+      sum_vals.create_output_buffer<VAL, DIM>(extents, true).ptr(Point<DIM>::zeroes());
 
     copy_boundary_values(volume, sum_valsptr, outptr, stride, stream);
 
@@ -154,11 +154,11 @@ struct ScanLocalNanImplBody<VariantKind::GPU, OP_CODE, CODE, DIM> {
 
     auto stream = context.get_task_stream();
 
-    Point<DIM> extents = rect.hi - rect.lo + Point<DIM>::ONES();
+    Point<DIM> extents = rect.hi - rect.lo + Point<DIM>::ones();
     extents[DIM - 1]   = 1;  // one element along scan axis
 
     auto sum_valsptr =
-      sum_vals.create_output_buffer<VAL, DIM>(extents, true).ptr(Point<DIM>::ZEROES());
+      sum_vals.create_output_buffer<VAL, DIM>(extents, true).ptr(Point<DIM>::zeroes());
 
     nan_scan_impl(func, volume, outptr, inptr, stride, stream, convert_nan_func{});
 

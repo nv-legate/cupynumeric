@@ -28,7 +28,7 @@ static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM) red
   for (size_t idx = 0; idx < iters; idx++) {
     const size_t offset = (idx * gridDim.x + blockIdx.x) * blockDim.x + threadIdx.x;
     if (offset < volume) {
-      auto point = origin + offset;
+      auto point = origin[0] + static_cast<int64_t>(offset);
       SumReduction<ACC>::fold<true>(value,
                                     static_cast<ACC>(rhs1[point]) * static_cast<ACC>(rhs2[point]));
     }

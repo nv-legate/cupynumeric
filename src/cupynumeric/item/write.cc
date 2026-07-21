@@ -28,7 +28,7 @@ struct WriteImplBody<VariantKind::CPU, VAL, DIM> {
 
   void operator()(const AccessorWO<VAL, 1>& out, const AccessorRO<VAL, DIM>& value) const
   {
-    out[0] = value[Point<DIM>::ZEROES()];
+    out[0] = value[Point<DIM>::zeroes()];
   }
 };
 

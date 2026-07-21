@@ -153,8 +153,8 @@ struct PadImplBody<VariantKind::GPU, CODE, DIM> {
     (void)mode;
     Point<DIM> center_lo_global, center_hi_global;
     for (int i = 0; i < DIM; ++i) {
-      center_lo_global[i] = static_cast<Legion::coord_t>(pad_width[i].first);
-      center_hi_global[i] = center_lo_global[i] + static_cast<Legion::coord_t>(inner_shape[i]) - 1;
+      center_lo_global[i] = static_cast<legate::coord_t>(pad_width[i].first);
+      center_hi_global[i] = center_lo_global[i] + static_cast<legate::coord_t>(inner_shape[i]) - 1;
     }
 
     Pitches<DIM - 1> pitches;
@@ -186,9 +186,9 @@ struct PadImplBody<VariantKind::GPU, CODE, DIM> {
     // Calculate center region in GLOBAL coordinates and intersect with tile
     Point<DIM> center_lo, center_hi;
     for (int i = 0; i < DIM; ++i) {
-      const Legion::coord_t center_lo_global = static_cast<Legion::coord_t>(pad_width[i].first);
-      const Legion::coord_t center_hi_global =
-        center_lo_global + static_cast<Legion::coord_t>(inner_shape[i]) - 1;
+      const legate::coord_t center_lo_global = static_cast<legate::coord_t>(pad_width[i].first);
+      const legate::coord_t center_hi_global =
+        center_lo_global + static_cast<legate::coord_t>(inner_shape[i]) - 1;
 
       center_lo[i] = std::max(center_lo_global, output_rect.lo[i]);
       center_hi[i] = std::min(center_hi_global, output_rect.hi[i]);

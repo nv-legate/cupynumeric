@@ -82,12 +82,14 @@ static void convolve_template(TaskContext& context)
     args.inputs.push_back(std::move(inputs[idx]));
   }
 
-  auto shape           = context.scalar(0).value<DomainPoint>();
-  args.root_domain.dim = shape.dim;
-  for (int32_t dim = 0; dim < shape.dim; ++dim) {
-    args.root_domain.rect_data[dim]             = 0;
-    args.root_domain.rect_data[dim + shape.dim] = shape[dim] - 1;
+  auto shape            = context.scalar(0).value<DomainPoint>();
+  const auto shape_ndim = static_cast<int32_t>(shape.dim());
+  auto lo               = DomainPoint::zeroes(shape_ndim);
+  auto hi               = DomainPoint::zeroes(shape_ndim);
+  for (int32_t dim = 0; dim < shape_ndim; ++dim) {
+    hi[dim] = shape[dim] - 1;
   }
+  args.root_domain = Domain{lo, hi};
 
   args.method = static_cast<CuPyNumericConvolveMethod>(context.scalar(1).value<std::int32_t>());
 

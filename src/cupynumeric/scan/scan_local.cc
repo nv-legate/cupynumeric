@@ -47,7 +47,7 @@ struct ScanLocalImplBody<VariantKind::CPU, OP_CODE, CODE, DIM> {
 
     auto stride = rect.hi[DIM - 1] - rect.lo[DIM - 1] + 1;
 
-    Point<DIM> extents = rect.hi - rect.lo + Point<DIM>::ONES();
+    Point<DIM> extents = rect.hi - rect.lo + Point<DIM>::ones();
     extents[DIM - 1]   = 1;  // one element along scan axis
 
     auto sum_valsptr = sum_vals.create_output_buffer<VAL, DIM>(extents, true);
@@ -56,7 +56,7 @@ struct ScanLocalImplBody<VariantKind::CPU, OP_CODE, CODE, DIM> {
       thrust::inclusive_scan(
         thrust::host, inptr + index, inptr + index + stride, outptr + index, func);
       // get the corresponding ND index with base zero to use for sum_val
-      auto sum_valp = pitches.unflatten(index, Point<DIM>::ZEROES());
+      auto sum_valp = pitches.unflatten(index, Point<DIM>::zeroes());
       // only one element on scan axis
       sum_valp[DIM - 1] = 0;
       // write out the partition sum
@@ -93,7 +93,7 @@ struct ScanLocalNanImplBody<VariantKind::CPU, OP_CODE, CODE, DIM> {
 
     auto stride = rect.hi[DIM - 1] - rect.lo[DIM - 1] + 1;
 
-    Point<DIM> extents = rect.hi - rect.lo + Point<DIM>::ONES();
+    Point<DIM> extents = rect.hi - rect.lo + Point<DIM>::ones();
     extents[DIM - 1]   = 1;  // one element along scan axis
 
     auto sum_valsptr = sum_vals.create_output_buffer<VAL, DIM>(extents, true);
@@ -106,7 +106,7 @@ struct ScanLocalNanImplBody<VariantKind::CPU, OP_CODE, CODE, DIM> {
         outptr + index,
         func);
       // get the corresponding ND index with base zero to use for sum_val
-      auto sum_valp = pitches.unflatten(index, Point<DIM>::ZEROES());
+      auto sum_valp = pitches.unflatten(index, Point<DIM>::zeroes());
       // only one element on scan axis
       sum_valp[DIM - 1] = 0;
       // write out the partition sum

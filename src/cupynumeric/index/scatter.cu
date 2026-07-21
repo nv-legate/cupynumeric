@@ -67,11 +67,11 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
 }
 
 template <int32_t DIM>
-bool is_dense_row_major(const size_t strides[DIM], const Rect<DIM>& rect, size_t elem_size)
+bool is_dense_row_major(const Point<DIM>& strides, const Rect<DIM>& rect, size_t elem_size)
 {
   size_t expected = elem_size;
   for (int d = DIM - 1; d >= 0; --d) {
-    if (strides[d] != expected) {
+    if (static_cast<size_t>(strides[d]) != expected) {
       return false;
     }
     expected *= (rect.hi[d] - rect.lo[d] + 1);
@@ -98,10 +98,10 @@ static void scatter_impl(PhysicalStore output,
 
   // Note: strides are already appropriately scaled to underlying type of output
   // so no need to scale them according to elem_size
-  size_t out_strides[OUT_DIM];
+  Point<OUT_DIM> out_strides;
   auto out_ptr = reinterpret_cast<char*>(out_acc.ptr(out_rect, out_strides));
 
-  size_t src_strides[SRC_DIM];
+  Point<SRC_DIM> src_strides;
   auto src_ptr = reinterpret_cast<const char*>(src_acc.ptr(src_rect, src_strides));
 
   const size_t elem_size = source.type().size();
@@ -129,18 +129,17 @@ static void scatter_impl(PhysicalStore output,
     auto idx_ptr = idx_acc.ptr(idx_rect);
 
     scatter_kernel_dense<OUT_DIM><<<blocks, THREADS_PER_BLOCK, 0, stream>>>(
-      out_ptr, Point<OUT_DIM>{out_strides}, src_ptr, idx_ptr, elem_size, volume);
+      out_ptr, out_strides, src_ptr, idx_ptr, elem_size, volume);
   } else {
-    scatter_kernel<OUT_DIM, SRC_DIM>
-      <<<blocks, THREADS_PER_BLOCK, 0, stream>>>(out_ptr,
-                                                 Point<OUT_DIM>{out_strides},
-                                                 src_ptr,
-                                                 Point<SRC_DIM>{src_strides},
-                                                 idx_acc,
-                                                 src_pitches,
-                                                 src_rect.lo,
-                                                 elem_size,
-                                                 volume);
+    scatter_kernel<OUT_DIM, SRC_DIM><<<blocks, THREADS_PER_BLOCK, 0, stream>>>(out_ptr,
+                                                                               out_strides,
+                                                                               src_ptr,
+                                                                               src_strides,
+                                                                               idx_acc,
+                                                                               src_pitches,
+                                                                               src_rect.lo,
+                                                                               elem_size,
+                                                                               volume);
   }
 
   CUPYNUMERIC_CHECK_CUDA_STREAM(stream);

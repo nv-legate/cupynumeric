@@ -50,9 +50,9 @@ inline void compute_center_bounds(const legate::Span<const std::pair<int64_t, in
   // unpadded region. Each output point inside these bounds belongs to the
   // untouched center of the array.
   for (int i = 0; i < DIM; ++i) {
-    const Legion::coord_t lo = static_cast<Legion::coord_t>(pad_width[i].first);
+    const legate::coord_t lo = static_cast<legate::coord_t>(pad_width[i].first);
     center_lo_global[i]      = lo;
-    center_hi_global[i]      = lo + static_cast<Legion::coord_t>(inner_shape[i]) - 1;
+    center_hi_global[i]      = lo + static_cast<legate::coord_t>(inner_shape[i]) - 1;
   }
 }
 

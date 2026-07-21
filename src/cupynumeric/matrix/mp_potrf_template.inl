@@ -55,7 +55,7 @@ struct MpPotrfImpl {
                   legate::PhysicalStore input_array,
                   legate::PhysicalStore output_array,
                   std::vector<comm::Communicator> comms,
-                  const Domain& launch_domain) const
+                  const legate::Domain& launch_domain) const
   {
     using VAL = type_of<CODE>;
 
@@ -69,8 +69,8 @@ struct MpPotrfImpl {
     CHECK_NCCL(ncclCommUserRank(nccl_comm, &rank));
     CHECK_NCCL(ncclCommCount(nccl_comm, &num_ranks));
 
-    assert(launch_domain.get_volume() == num_ranks);
-    assert(launch_domain.get_dim() <= 2);
+    assert(launch_domain.volume() == num_ranks);
+    assert(launch_domain.dim() <= 2);
 
     assert(input_shape == output_shape);
 
@@ -145,7 +145,7 @@ struct MpPotrfImpl {
                   legate::PhysicalStore input_array,
                   legate::PhysicalStore output_array,
                   std::vector<comm::Communicator> comms,
-                  const Domain& launch_domain) const
+                  const legate::Domain& launch_domain) const
   {
     assert(false);
   }

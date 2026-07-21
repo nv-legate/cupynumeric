@@ -112,12 +112,12 @@ struct GatherDimDispatchGPU {
     const auto idx_acc = indices.read_accessor<Point<SRC_DIM>, OUT_DIM>(idx_rect);
 
     // Obtain raw byte pointer and strides for the source store.
-    size_t src_bstrides[SRC_DIM];
+    Point<SRC_DIM> src_bstrides;
     const auto src_byte_acc = source.read_accessor<int8_t, SRC_DIM, false>(src_rect);
     const char* src_bytes = reinterpret_cast<const char*>(src_byte_acc.ptr(src_rect, src_bstrides));
 
     // Obtain raw byte pointer and strides for the output store.
-    size_t out_bstrides[OUT_DIM];
+    Point<OUT_DIM> out_bstrides;
     const auto out_byte_acc = output.write_accessor<int8_t, OUT_DIM, false>(out_rect);
     char* out_bytes         = reinterpret_cast<char*>(out_byte_acc.ptr(out_rect, out_bstrides));
 
@@ -127,7 +127,7 @@ struct GatherDimDispatchGPU {
     auto is_dense_row_major = [&]() {
       size_t expected = elem_size;
       for (int d = SRC_DIM - 1; d >= 0; --d) {
-        if (src_bstrides[d] != expected) {
+        if (static_cast<size_t>(src_bstrides[d]) != expected) {
           return false;
         }
         expected *= (src_rect.hi[d] - src_rect.lo[d] + 1);
@@ -139,15 +139,8 @@ struct GatherDimDispatchGPU {
     const bool dense = false;
 #endif
 
-    gather_impl<OUT_DIM, SRC_DIM>(out_bytes,
-                                  src_bytes,
-                                  elem_size,
-                                  Point<SRC_DIM>{src_bstrides},
-                                  idx_acc,
-                                  dense,
-                                  out_rect,
-                                  idx_rect,
-                                  stream);
+    gather_impl<OUT_DIM, SRC_DIM>(
+      out_bytes, src_bytes, elem_size, src_bstrides, idx_acc, dense, out_rect, idx_rect, stream);
   }
 };
 

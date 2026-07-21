@@ -55,7 +55,7 @@ std::tuple<size_t, const VAL*> get_accessor_ptr(const AccessorRO<VAL, 1>& src_ac
   // const VAL* src_ptr: need to create a copy with create_buffer(...);
   // since src will get sorted (in-place);
   //
-  size_t src_size = src_rect.hi - src_rect.lo + 1;
+  size_t src_size = src_rect.hi[0] - src_rect.lo[0] + 1;
   return std::make_tuple(src_size, src_ptr);
 }
 // RD accessor (size, pointer) extractor:
@@ -71,7 +71,7 @@ std::tuple<size_t, VAL*> get_accessor_ptr(const AccessorRD<SumReduction<VAL>, tr
   // const VAL* src_ptr: need to create a copy with create_buffer(...);
   // since src will get sorted (in-place);
   //
-  size_t src_size = src_rect.hi - src_rect.lo + 1;
+  size_t src_size = src_rect.hi[0] - src_rect.lo[0] + 1;
   return std::make_tuple(src_size, src_ptr);
 }
 // accessor copy utility:
@@ -88,7 +88,7 @@ std::tuple<size_t, Buffer<VAL>, const VAL*> make_accessor_copy(exe_policy_t exe_
   // const VAL* src_ptr: need to create a copy with create_buffer(...);
   // since src will get sorted (in-place);
   //
-  size_t src_size      = src_rect.hi - src_rect.lo + 1;
+  size_t src_size      = src_rect.hi[0] - src_rect.lo[0] + 1;
   Buffer<VAL> src_copy = create_buffer<VAL>(src_size);
 
   thrust::copy_n(exe_pol, src_ptr, src_size, src_copy.ptr(0));

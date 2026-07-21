@@ -32,8 +32,7 @@ struct NdimageFourierGaussianImplBody<VariantKind::CPU, VAL, DIM> {
                   const Rect<DIM>& rect,
                   const NdimageFourierGaussianParams params) const
   {
-    for (PointInRectIterator<DIM> it(rect); it.valid(); ++it) {
-      const Point<DIM> p  = *it;
+    for (auto&& p : rect.iterate()) {
       const double factor = fourier_gaussian_factor<DIM>(p, rect, params);
       output[p]           = input[p] * static_cast<VAL>(factor);
     }

@@ -193,9 +193,9 @@ struct UniqueImplBody<VariantKind::GPU, CODE, DIM> {
 
     if (comms.size() > 0) {
       // The launch domain is 1D because of the output region
-      assert(point.dim == 1);
+      assert(point.dim() == 1);
       auto comm = comms[0].get<ncclComm_t*>();
-      result    = tree_reduce(output, result, point[0], launch_domain.get_volume(), stream, comm);
+      result    = tree_reduce(output, result, point[0], launch_domain.volume(), stream, comm);
     }
     CUPYNUMERIC_CHECK_CUDA_STREAM(stream);
 

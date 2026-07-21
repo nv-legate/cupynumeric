@@ -90,7 +90,7 @@ struct RepeatImplBody<VariantKind::CPU, CODE, DIM> {
       sum += repeats[p];
     }
 
-    Point<DIM> extents = in_rect.hi - in_rect.lo + Point<DIM>::ONES();
+    Point<DIM> extents = in_rect.hi - in_rect.lo + Point<DIM>::ones();
     extents[axis]      = sum;
 
     auto out = out_array.create_output_buffer<VAL, DIM>(extents, true);

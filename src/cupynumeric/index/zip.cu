@@ -27,7 +27,7 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
              const Rect<DIM> rect,
              const Pitches<DIM - 1> pitches,
              const size_t volume,
-             const DomainPoint shape,
+             const Point<N> shape,
              std::index_sequence<Is...>)
 {
   const size_t idx = global_tid_1d();
@@ -48,7 +48,7 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
                    const Buffer<const int64_t*, 1> index_arrays,
                    const Rect<DIM> rect,
                    const size_t volume,
-                   const DomainPoint shape,
+                   const Point<N> shape,
                    std::index_sequence<Is...>)
 {
   const size_t idx = global_tid_1d();
@@ -72,7 +72,7 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
              const size_t volume,
              const int64_t key_dim,
              const int64_t start_index,
-             const DomainPoint shape)
+             const Point<N> shape)
 {
   const size_t idx = global_tid_1d();
   if (idx >= volume) {
@@ -122,7 +122,7 @@ struct ZipImplBody<VariantKind::GPU, DIM, N> {
       index_buf[idx] = index_arrays[idx];
     }
     if (check_bounds) {
-      check_index_arrays_out_of_bounds<DIM>(
+      check_index_arrays_out_of_bounds<DIM, N>(
         index_buf, volume, rect, pitches, index_arrays.size(), start_index, shape, stream);
     }
 

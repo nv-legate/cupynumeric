@@ -38,10 +38,10 @@ struct ZipScatterImplBody<VariantKind::OMP, DIM, N> {
     auto out_acc  = args.out.write_accessor<char, N>(out_rect);
     auto src_acc  = args.source.read_accessor<char, DIM>(src_rect);
 
-    size_t out_bstrides[N];
+    Point<N> out_bstrides;
     char* out_bytes = reinterpret_cast<char*>(out_acc.ptr(out_rect, out_bstrides));
 
-    size_t src_bstrides[DIM];
+    Point<DIM> src_bstrides;
     const char* src_bytes = reinterpret_cast<const char*>(src_acc.ptr(src_rect, src_bstrides));
 
     Pitches<DIM - 1> pitches;
@@ -85,9 +85,8 @@ struct ZipScatterImplBody<VariantKind::OMP, DIM, N> {
       }
       return pair.first;
     };
-    const auto out_stride_point = Point<N>{out_bstrides};
-    const auto src_stride_point = Point<DIM>{src_bstrides};
-    const int64_t narrays       = index_arrays.size();
+    const int64_t narrays   = index_arrays.size();
+    const Point<N> shape_pt = args.shape;
 
     if (out_dense && indices_dense && source_dense) {
       std::vector<const int64_t*> index_ptrs;
@@ -105,8 +104,8 @@ struct ZipScatterImplBody<VariantKind::OMP, DIM, N> {
           p = pitches.unflatten(idx, src_rect.lo);
         }
         const auto new_point = build_source_point<DIM, N>(
-          p, loader, idx, narrays, args.key_dim, args.start_index, args.shape, compute_index);
-        memcpy(out_bytes + new_point.dot(out_stride_point), src_bytes + idx * elem_size, elem_size);
+          p, loader, idx, narrays, args.key_dim, args.start_index, shape_pt, compute_index);
+        memcpy(out_bytes + new_point.dot(out_bstrides), src_bytes + idx * elem_size, elem_size);
       }
     } else {
       using SparseLoader = SparseIndexLoader<DIM, const std::vector<AccessorRO<VAL, DIM>>&>;
@@ -115,10 +114,8 @@ struct ZipScatterImplBody<VariantKind::OMP, DIM, N> {
       for (size_t idx = 0; idx < volume; ++idx) {
         const auto p         = pitches.unflatten(idx, src_rect.lo);
         const auto new_point = build_source_point<DIM, N>(
-          p, loader, idx, narrays, args.key_dim, args.start_index, args.shape, compute_index);
-        memcpy(out_bytes + new_point.dot(out_stride_point),
-               src_bytes + p.dot(src_stride_point),
-               elem_size);
+          p, loader, idx, narrays, args.key_dim, args.start_index, shape_pt, compute_index);
+        memcpy(out_bytes + new_point.dot(out_bstrides), src_bytes + p.dot(src_bstrides), elem_size);
       }
     }
 

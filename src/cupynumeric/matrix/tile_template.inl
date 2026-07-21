@@ -55,7 +55,7 @@ struct TileImpl {
     }
 
     const auto in_rect       = args.in.shape<IN_DIM>();
-    Point<IN_DIM> in_strides = in_rect.hi + Point<IN_DIM>::ONES();
+    Point<IN_DIM> in_strides = in_rect.hi + Point<IN_DIM>::ones();
 
     auto out = args.out.write_accessor<VAL, OUT_DIM>();
     auto in  = args.in.read_accessor<VAL, IN_DIM>();

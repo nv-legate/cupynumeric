@@ -51,7 +51,7 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
                          const size_t volume,
                          const int64_t key_dim,
                          const int64_t start_index,
-                         const DomainPoint shape)
+                         const Point<N> shape)
 {
   const size_t idx = global_tid_1d();
   if (idx >= volume) {
@@ -90,7 +90,7 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
                    const size_t volume,
                    const int64_t key_dim,
                    const int64_t start_index,
-                   const DomainPoint shape)
+                   const Point<N> shape)
 {
   const size_t idx = global_tid_1d();
   if (idx >= volume) {
@@ -124,7 +124,7 @@ struct ZipGatherGeneralLauncher {
   size_t volume;
   int64_t key_dim;
   int64_t start_index;
-  DomainPoint shape;
+  Point<N> shape;
 
   template <Type::Code CODE>
   void operator()() const
@@ -153,10 +153,10 @@ struct ZipGatherImplBody<VariantKind::GPU, DIM, N> {
     auto out_acc    = args.out.write_accessor<char, DIM, false>();
     auto source_acc = args.source.read_accessor<char, N, false>();
 
-    size_t out_bstrides[DIM];
+    Point<DIM> out_bstrides;
     char* out_bytes = reinterpret_cast<char*>(out_acc.ptr(out_rect, out_bstrides));
 
-    size_t src_bstrides[N];
+    Point<N> src_bstrides;
     const char* src_bytes = reinterpret_cast<const char*>(source_acc.ptr(src_rect, src_bstrides));
 
     Pitches<DIM - 1> pitches;
@@ -206,14 +206,14 @@ struct ZipGatherImplBody<VariantKind::GPU, DIM, N> {
     }
 
     if (args.check_bounds) {
-      check_index_arrays_out_of_bounds<DIM>(index_buf,
-                                            volume,
-                                            out_rect,
-                                            pitches,
-                                            index_arrays.size(),
-                                            args.start_index,
-                                            args.shape,
-                                            stream);
+      check_index_arrays_out_of_bounds<DIM, N>(index_buf,
+                                               volume,
+                                               out_rect,
+                                               pitches,
+                                               index_arrays.size(),
+                                               args.start_index,
+                                               args.shape,
+                                               stream);
     }
 
     if (dense_path) {
@@ -227,12 +227,10 @@ struct ZipGatherImplBody<VariantKind::GPU, DIM, N> {
         index_buf_dense[idx] = index_arrays[idx].ptr(out_rect);
       }
 
-      const auto src_byte_strides = Point<N>{src_bstrides};
-
       zipgather_kernel_dense<DIM, N><<<blocks, THREADS_PER_BLOCK, 0, stream>>>(out_bytes,
                                                                                src_bytes,
                                                                                elem_size,
-                                                                               src_byte_strides,
+                                                                               src_bstrides,
                                                                                index_buf_dense,
                                                                                pitches,
                                                                                out_rect.lo,

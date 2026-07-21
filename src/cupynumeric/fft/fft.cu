@@ -34,7 +34,7 @@ __global__ static void copy_kernel(
   if (offset >= volume) {
     return;
   }
-  auto p         = pitches.unflatten(offset, Point<DIM>::ZEROES());
+  auto p         = pitches.unflatten(offset, Point<DIM>::zeroes());
   target[offset] = acc[p + lo];
 }
 
@@ -77,8 +77,8 @@ __host__ static inline void cufft_operation(AccessorWO<OUTPUT_TYPE, DIM> out,
   dim_t inembed[DIM];
   dim_t onembed[DIM];
 
-  const Point<DIM> zero   = Point<DIM>::ZEROES();
-  const Point<DIM> one    = Point<DIM>::ONES();
+  const Point<DIM> zero   = Point<DIM>::zeroes();
+  const Point<DIM> one    = Point<DIM>::ones();
   Point<DIM> fft_size_in  = in_rect.hi - in_rect.lo + one;
   Point<DIM> fft_size_out = out_rect.hi - out_rect.lo + one;
   num_elements            = 1;
@@ -130,7 +130,7 @@ __host__ static inline void cufft_over_axes_c2c(INOUT_TYPE* out,
   dim_t n[DIM];
 
   // Full volume dimensions / strides
-  const Point<DIM> one = Point<DIM>::ONES();
+  const Point<DIM> one = Point<DIM>::ones();
 
   Point<DIM> fft_size = inout_rect.hi - inout_rect.lo + one;
   size_t num_elements = 1;
@@ -213,7 +213,7 @@ __host__ static inline void cufft_r2c_c2r(OUTPUT_TYPE* out,
   dim_t onembed[DIM];
 
   // Full volume dimensions / strides
-  const Point<DIM> one    = Point<DIM>::ONES();
+  const Point<DIM> one    = Point<DIM>::ones();
   Point<DIM> fft_size_in  = in_rect.hi - in_rect.lo + one;
   Point<DIM> fft_size_out = out_rect.hi - out_rect.lo + one;
   size_t num_elements_in  = 1;
@@ -298,7 +298,7 @@ __host__ static inline void cufft_over_axes(AccessorWO<OUTPUT_TYPE, DIM> out,
   OUTPUT_TYPE* out_ptr = out.ptr(out_rect.lo);
   INPUT_TYPE* in_ptr   = nullptr;
   {
-    Point<DIM> fft_size_in = in_rect.hi - in_rect.lo + Point<DIM>::ONES();
+    Point<DIM> fft_size_in = in_rect.hi - in_rect.lo + Point<DIM>::ones();
     size_t num_elements_in = 1;
     for (int32_t i = 0; i < DIM; ++i) {
       num_elements_in *= fft_size_in[i];
@@ -308,7 +308,7 @@ __host__ static inline void cufft_over_axes(AccessorWO<OUTPUT_TYPE, DIM> out,
       in_ptr = (INPUT_TYPE*)out.ptr(out_rect.lo);
     } else {
       auto input_buffer = create_buffer<INPUT_TYPE, DIM>(fft_size_in, Memory::Kind::GPU_FB_MEM);
-      in_ptr            = input_buffer.ptr(Point<DIM>::ZEROES());
+      in_ptr            = input_buffer.ptr(Point<DIM>::zeroes());
     }
     copy_into_buffer<DIM, INPUT_TYPE>(in_ptr, in, in_rect, num_elements_in, stream);
   }

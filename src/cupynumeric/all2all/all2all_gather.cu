@@ -55,7 +55,7 @@ void global_all2all_gather(TaskContext& context,
 {
   using VAL           = type_of<CODE>;
   using INDEX_VAL     = legate::Point<DIM_input>;
-  const int num_ranks = static_cast<int>(context.get_launch_domain().get_volume());
+  const int num_ranks = static_cast<int>(context.get_launch_domain().volume());
 
   StoreView<AccessMode::Read, INDEX_VAL, DIM_output> index_view(index_acc, index_rect);
   StoreView<AccessMode::Read, VAL, DIM_input> input_view(input_acc, input_rect);
@@ -237,7 +237,7 @@ void all2all_gather_gpu(TaskContext& context)
   auto output            = context.output(0);
 
   const auto domain         = context.get_launch_domain();
-  const size_t num_ranks    = domain.get_volume();
+  const size_t num_ranks    = domain.volume();
   const bool is_index_space = !context.is_single_task() && context.communicators().size() > 0;
 
   assert(is_index_space || num_ranks == 1);
@@ -247,7 +247,7 @@ void all2all_gather_gpu(TaskContext& context)
     const auto dim_output     = std::max(output.dim(), 1);
     const auto staging_factor = context.scalar(0).value<double>();
     const auto global_index   = context.scalar(1).value<uint64_t>();
-    const auto num_ranks      = static_cast<int>(domain.get_volume());
+    const auto num_ranks      = static_cast<int>(domain.volume());
     const auto elem_size      = input.type().size();
     const auto max_staging_bytes =
       detail::compute_max_staging_bytes(staging_factor, global_index, elem_size, num_ranks);

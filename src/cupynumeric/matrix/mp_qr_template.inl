@@ -170,7 +170,7 @@ struct MpQRImpl {
                   legate::PhysicalStore q_array,
                   legate::PhysicalStore r_array,
                   std::vector<comm::Communicator> comms,
-                  const Domain& launch_domain) const
+                  const legate::Domain& launch_domain) const
   {
     using VAL = type_of<CODE>;
 
@@ -183,8 +183,8 @@ struct MpQRImpl {
 
     auto stream = context.get_task_stream();
 
-    assert(launch_domain.get_volume() == num_ranks);
-    assert(launch_domain.get_dim() <= 2);
+    assert(launch_domain.volume() == num_ranks);
+    assert(launch_domain.dim() <= 2);
     assert(mb == nb);
 
     // enforce 2D shape for simplicity -- although b/x might be 1D
@@ -433,7 +433,7 @@ struct MpQRImpl {
                   legate::PhysicalStore q_array,
                   legate::PhysicalStore r_array,
                   std::vector<comm::Communicator> comms,
-                  const Domain& launch_domain) const
+                  const legate::Domain& launch_domain) const
   {
     assert(false);
   }

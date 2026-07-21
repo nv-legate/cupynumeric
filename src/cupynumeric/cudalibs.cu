@@ -56,7 +56,7 @@ void cufftContext::setCallback(cufftXtCallbackType type, void* callback, void* d
 }
 
 cufftPlanParams::cufftPlanParams(const DomainPoint& size)
-  : rank(size.dim),
+  : rank(size.dim()),
     n{0},
     inembed{0},
     onembed{0},

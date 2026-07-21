@@ -37,10 +37,10 @@ struct ZipGatherImplBody<VariantKind::CPU, DIM, N> {
     auto out_acc  = args.out.write_accessor<char, DIM>(out_rect);
     auto src_acc  = args.source.read_accessor<char, N>(src_rect);
 
-    size_t out_bstrides[DIM];
+    Point<DIM> out_bstrides;
     char* out_bytes = reinterpret_cast<char*>(out_acc.ptr(out_rect, out_bstrides));
 
-    size_t src_bstrides[N];
+    Point<N> src_bstrides;
     const char* src_bytes = reinterpret_cast<const char*>(src_acc.ptr(src_rect, src_bstrides));
 
     Pitches<DIM - 1> pitches;
@@ -76,9 +76,8 @@ struct ZipGatherImplBody<VariantKind::CPU, DIM, N> {
     const auto compute_index = [&](coord_t index, coord_t extent) {
       return args.check_bounds ? compute_idx(index, extent) : compute_idx_unchecked(index, extent);
     };
-    const auto out_stride_point = Point<DIM>{out_bstrides};
-    const auto src_stride_point = Point<N>{src_bstrides};
-    const int64_t narrays       = index_arrays.size();
+    const int64_t narrays   = index_arrays.size();
+    const Point<N> shape_pt = args.shape;
 
     if (out_dense && indices_dense && source_dense) {
       std::vector<const int64_t*> index_ptrs;
@@ -95,8 +94,8 @@ struct ZipGatherImplBody<VariantKind::CPU, DIM, N> {
           p = pitches.unflatten(idx, out_rect.lo);
         }
         const auto new_point = build_source_point<DIM, N>(
-          p, loader, idx, narrays, args.key_dim, args.start_index, args.shape, compute_index);
-        memcpy(out_bytes + idx * elem_size, src_bytes + new_point.dot(src_stride_point), elem_size);
+          p, loader, idx, narrays, args.key_dim, args.start_index, shape_pt, compute_index);
+        memcpy(out_bytes + idx * elem_size, src_bytes + new_point.dot(src_bstrides), elem_size);
       }
     } else {
       using SparseLoader = SparseIndexLoader<DIM, const std::vector<AccessorRO<VAL, DIM>>&>;
@@ -104,10 +103,8 @@ struct ZipGatherImplBody<VariantKind::CPU, DIM, N> {
       for (size_t idx = 0; idx < volume; ++idx) {
         const auto p         = pitches.unflatten(idx, out_rect.lo);
         const auto new_point = build_source_point<DIM, N>(
-          p, loader, idx, narrays, args.key_dim, args.start_index, args.shape, compute_index);
-        memcpy(out_bytes + p.dot(out_stride_point),
-               src_bytes + new_point.dot(src_stride_point),
-               elem_size);
+          p, loader, idx, narrays, args.key_dim, args.start_index, shape_pt, compute_index);
+        memcpy(out_bytes + p.dot(out_bstrides), src_bytes + new_point.dot(src_bstrides), elem_size);
       }
     }
   }

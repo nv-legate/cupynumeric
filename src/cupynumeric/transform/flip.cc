@@ -35,12 +35,12 @@ struct FlipImplBody<VariantKind::CPU, CODE, DIM> {
                   legate::Span<const int32_t> axes) const
 
   {
-    for (PointInRectIterator<DIM> itr(rect); itr.valid(); ++itr) {
-      auto q = *itr;
+    for (auto&& p : rect.iterate()) {
+      auto q = p;
       for (uint32_t idx = 0; idx < axes.size(); ++idx) {
         q[axes[idx]] = rect.hi[axes[idx]] - q[axes[idx]];
       }
-      out[*itr] = in[q];
+      out[p] = in[q];
     }
   }
 };

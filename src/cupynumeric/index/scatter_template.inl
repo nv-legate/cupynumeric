@@ -89,16 +89,15 @@ struct ScatterImplBody {
 #endif
 
     if (dense) {
-      size_t out_strides[OUT_DIM];
+      Point<OUT_DIM> out_strides;
       auto outptr = out_acc.ptr(out_rect, out_strides);
       auto srcptr = src_acc.ptr(src_rect);
       auto idxptr = idx_acc.ptr(idx_rect);
 
-      thrust::for_each(
-        policy,
-        thrust::counting_iterator<size_t>(0),
-        thrust::counting_iterator<size_t>(volume),
-        ScatterFunctorDense<T, OUT_DIM>{outptr, Point<OUT_DIM>{out_strides}, srcptr, idxptr});
+      thrust::for_each(policy,
+                       thrust::counting_iterator<size_t>(0),
+                       thrust::counting_iterator<size_t>(volume),
+                       ScatterFunctorDense<T, OUT_DIM>{outptr, out_strides, srcptr, idxptr});
     } else {
       thrust::for_each(
         policy,

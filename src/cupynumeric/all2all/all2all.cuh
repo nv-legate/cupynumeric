@@ -319,7 +319,7 @@ template <int DIM_partition>
   ncclComm_t* nccl_comm,
   cudaStream_t stream)
 {
-  const size_t num_ranks     = context.get_launch_domain().get_volume();
+  const size_t num_ranks     = context.get_launch_domain().volume();
   constexpr size_t rect_size = sizeof(legate::Rect<DIM_partition>);
   // Both buffers are tiny (num_ranks rects total) and each is touched only by a single
   // NCCL operation, so put them in pinned host memory rather than burning FB-resident
@@ -515,7 +515,7 @@ template <int DIM_input, int DIM_output>
   ncclComm_t* nccl_comm,
   cudaStream_t stream)
 {
-  const int num_ranks = static_cast<int>(context.get_launch_domain().get_volume());
+  const int num_ranks = static_cast<int>(context.get_launch_domain().volume());
 
   auto send_counts_per_rank =
     create_buffer<unsigned long long>(num_ranks, Memory::Kind::Z_COPY_MEM);

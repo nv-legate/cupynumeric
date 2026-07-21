@@ -32,7 +32,7 @@ static int get_rank(Domain domain, DomainPoint index_point)
   int domain_index = 0;
   auto hi          = domain.hi();
   auto lo          = domain.lo();
-  for (int i = 0; i < domain.get_dim(); ++i) {
+  for (int i = 0; i < domain.dim(); ++i) {
     if (i > 0) {
       domain_index *= hi[i] - lo[i] + 1;
     }
@@ -96,8 +96,8 @@ static void sort_template(TaskContext& context)
   size_t segment_size_g = shape_span[shape_span.size() - 1];
   auto domain           = context.get_launch_domain();
   size_t local_rank     = get_rank(domain, context.get_task_index());
-  size_t num_ranks      = domain.get_volume();
-  size_t num_sort_ranks = domain.hi()[domain.get_dim() - 1] - domain.lo()[domain.get_dim() - 1] + 1;
+  size_t num_ranks      = domain.volume();
+  size_t num_sort_ranks = domain.hi()[domain.dim() - 1] - domain.lo()[domain.dim() - 1] + 1;
 
   bool is_index_space = !context.is_single_task() && context.communicators().size() > 0;
   assert(is_index_space || num_ranks == 1);

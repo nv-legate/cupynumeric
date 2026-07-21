@@ -62,10 +62,10 @@ struct NdimageFourierGaussianImplBody<VariantKind::GPU, VAL, DIM> {
                   const Rect<DIM>& rect,
                   const NdimageFourierGaussianParams params) const
   {
-    size_t input_strides[DIM];
+    Point<DIM> input_strides;
     const auto input_ptr = input.ptr(rect, input_strides);
 
-    size_t output_strides[DIM];
+    Point<DIM> output_strides;
     const auto output_ptr = output.ptr(rect, output_strides);
 
     Pitches<DIM - 1> pitches;
@@ -76,15 +76,7 @@ struct NdimageFourierGaussianImplBody<VariantKind::GPU, VAL, DIM> {
     const auto stream = context.get_task_stream();
 
     fourier_gaussian_kernel<<<num_blocks, THREADS_PER_BLOCK, 0, stream>>>(
-      output_ptr,
-      Point<DIM>(output_strides),
-      input_ptr,
-      Point<DIM>(input_strides),
-      rect,
-      pitches,
-      volume,
-      rect.lo,
-      params);
+      output_ptr, output_strides, input_ptr, input_strides, rect, pitches, volume, rect.lo, params);
   }
 };
 

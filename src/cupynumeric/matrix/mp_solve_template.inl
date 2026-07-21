@@ -57,7 +57,7 @@ struct MpSolveImpl {
                   legate::PhysicalStore b_array,
                   legate::PhysicalStore x_array,
                   std::vector<comm::Communicator> comms,
-                  const Domain& launch_domain) const
+                  const legate::Domain& launch_domain) const
   {
     using VAL = type_of<CODE>;
 
@@ -68,8 +68,8 @@ struct MpSolveImpl {
     CHECK_NCCL(ncclCommUserRank(nccl_comm, &rank));
     CHECK_NCCL(ncclCommCount(nccl_comm, &num_ranks));
 
-    assert(launch_domain.get_volume() == num_ranks);
-    assert(launch_domain.get_dim() <= 2);
+    assert(launch_domain.volume() == num_ranks);
+    assert(launch_domain.dim() <= 2);
 
     // enforce 2D shape for simplicity -- although b/x might be 1D
     auto a_shape = a_array.shape<2>();
@@ -187,7 +187,7 @@ struct MpSolveImpl {
                   legate::PhysicalStore b_array,
                   legate::PhysicalStore x_array,
                   std::vector<comm::Communicator> comms,
-                  const Domain& launch_domain) const
+                  const legate::Domain& launch_domain) const
   {
     assert(false);
   }

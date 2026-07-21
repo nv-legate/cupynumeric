@@ -61,11 +61,12 @@ void registration_callback()
 
   auto runtime           = legate::Runtime::get_runtime();
   constexpr auto options = legate::VariantOptions{}.with_has_allocations(false);
-  auto library           = runtime->create_library(
-    cupynumeric_library_name,
-    config,
-    std::make_unique<CuPyNumericMapper>(),
-    {{LEGATE_CPU_VARIANT, options}, {LEGATE_GPU_VARIANT, options}, {LEGATE_OMP_VARIANT, options}});
+  auto library           = runtime->create_library(cupynumeric_library_name,
+                                         config,
+                                         std::make_unique<CuPyNumericMapper>(),
+                                                   {{legate::VariantCode::CPU, options},
+                                                    {legate::VariantCode::GPU, options},
+                                                    {legate::VariantCode::OMP, options}});
 
   CuPyNumericRegistrar::get_registrar().register_all_tasks(library);
   CuPyNumericRuntime::initialize(runtime, library);

@@ -214,9 +214,8 @@ static void scalar_unary_red_template(TaskContext& context)
   }
 
   // If the RHS was a scalar, use (1,) as the shape
-  if (shape.dim == 0) {
-    shape.dim = 1;
-    shape[0]  = 1;
+  if (shape.dim() == 0) {
+    shape = DomainPoint{1};
   }
 
   ScalarUnaryRedArgs args{context.reduction(0),

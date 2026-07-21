@@ -28,11 +28,11 @@ namespace cupynumeric {
 using namespace legate;
 
 template <int32_t DIM>
-inline bool is_dense_row_major(const size_t strides[DIM], const Rect<DIM>& rect, size_t elem_size)
+inline bool is_dense_row_major(const Point<DIM>& strides, const Rect<DIM>& rect, size_t elem_size)
 {
   size_t expected = elem_size;
   for (int d = DIM - 1; d >= 0; --d) {
-    if (strides[d] != expected) {
+    if (static_cast<size_t>(strides[d]) != expected) {
       return false;
     }
     expected *= (rect.hi[d] - rect.lo[d] + 1);
@@ -83,7 +83,7 @@ LEGATE_HOST_DEVICE inline Point<N> build_source_point(const Point<DIM>& p,
                                                       int64_t narrays,
                                                       int64_t key_dim,
                                                       int64_t start_index,
-                                                      const DomainPoint& shape,
+                                                      const Point<N>& shape,
                                                       const ComputeIndexFn& compute_index)
 {
   Point<N> new_point;

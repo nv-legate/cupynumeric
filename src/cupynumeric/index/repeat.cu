@@ -154,7 +154,7 @@ struct RepeatImplBody<VariantKind::GPU, CODE, DIM> {
     }
     CUPYNUMERIC_CHECK_CUDA_STREAM(stream);
 
-    Point<DIM> out_extents = in_rect.hi - in_rect.lo + Point<DIM>::ONES();
+    Point<DIM> out_extents = in_rect.hi - in_rect.lo + Point<DIM>::ones();
     out_extents[axis]      = static_cast<coord_t>(sum.read(stream));
 
     auto out = out_array.create_output_buffer<VAL, DIM>(out_extents, true);

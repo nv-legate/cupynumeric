@@ -288,7 +288,7 @@ struct cufftPlanParams {
   long long int odist;
   long long int batch;
 
-  cufftPlanParams(const Legion::DomainPoint& size);
+  cufftPlanParams(const legate::DomainPoint& size);
   cufftPlanParams(int rank,
                   long long int* n,
                   long long int* inembed,

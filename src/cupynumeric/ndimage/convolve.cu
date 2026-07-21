@@ -234,23 +234,33 @@ struct NdimageConvolveImplBody<VariantKind::GPU, VAL, DIM, false> {
       return expanded;
     };
 
+    // Prepend 2 fake batch dimensions (stride 0) to a DIM-dimensional stride
+    // point so it matches the expanded rects consumed by the batched kernel.
+    auto expand_strides = [](const Point<DIM>& strides) -> Point<DIM + 2> {
+      Point<DIM + 2> expanded;
+
+      expanded[0] = 0;
+      expanded[1] = 0;
+      for (int dim = 0; dim < DIM; ++dim) {
+        expanded[dim + 2] = strides[dim];
+      }
+      return expanded;
+    };
+
     // Get the input pointer with respect to the output rect because
     // we would like to get the pointer to be aligned to the output rect.
     // Offset indexing in convolve_kernel will handle indexing into the bloated regions.
-    size_t input_strides[DIM + 2];
-    input_strides[0]     = 0;
-    input_strides[1]     = 0;
-    const auto input_ptr = input.ptr(input_rect, input_strides + 2);
+    Point<DIM> input_dim_strides;
+    const auto input_ptr     = input.ptr(input_rect, input_dim_strides);
+    const auto input_strides = expand_strides(input_dim_strides);
 
-    size_t weights_strides[DIM + 2];
-    weights_strides[0]     = 0;
-    weights_strides[1]     = 0;
-    const auto weights_ptr = weights.ptr(weights_rect, weights_strides + 2);
+    Point<DIM> weights_dim_strides;
+    const auto weights_ptr     = weights.ptr(weights_rect, weights_dim_strides);
+    const auto weights_strides = expand_strides(weights_dim_strides);
 
-    size_t output_strides[DIM + 2];
-    output_strides[0]     = 0;
-    output_strides[1]     = 0;
-    const auto output_ptr = out.ptr(output_rect, output_strides + 2);
+    Point<DIM> output_dim_strides;
+    const auto output_ptr     = out.ptr(output_rect, output_dim_strides);
+    const auto output_strides = expand_strides(output_dim_strides);
 
     Rect<DIM + 2> expanded_input_rect   = expand_rect(input_rect);
     Rect<DIM + 2> expanded_weights_rect = expand_rect(weights_rect);
@@ -271,24 +281,23 @@ struct NdimageConvolveImplBody<VariantKind::GPU, VAL, DIM, false> {
       expanded_origins[dim] = origins[dim - 2];
     }
 
-    batched_convolve_kernel<<<num_blocks, THREADS_PER_BLOCK, 0, stream>>>(
-      output_ptr,
-      Point<DIM + 2>(output_strides),
-      expanded_output_rect,
-      output_pitches,
-      output_volume,
-      expanded_output_rect.lo,
-      input_ptr,
-      Point<DIM + 2>(input_strides),
-      expanded_input_rect,
-      weights_ptr,
-      Point<DIM + 2>(weights_strides),
-      expanded_weights_rect,
-      mode,
-      cval,
-      expanded_origins,
-      false,
-      false);
+    batched_convolve_kernel<<<num_blocks, THREADS_PER_BLOCK, 0, stream>>>(output_ptr,
+                                                                          output_strides,
+                                                                          expanded_output_rect,
+                                                                          output_pitches,
+                                                                          output_volume,
+                                                                          expanded_output_rect.lo,
+                                                                          input_ptr,
+                                                                          input_strides,
+                                                                          expanded_input_rect,
+                                                                          weights_ptr,
+                                                                          weights_strides,
+                                                                          expanded_weights_rect,
+                                                                          mode,
+                                                                          cval,
+                                                                          expanded_origins,
+                                                                          false,
+                                                                          false);
   }
 };
 
@@ -309,13 +318,13 @@ struct NdimageConvolveImplBody<VariantKind::GPU, VAL, DIM, true> {
                   VAL cval,
                   Point<DIM> origins) const
   {
-    size_t input_strides[DIM];
+    Point<DIM> input_strides;
     const auto input_ptr = input.ptr(input_rect, input_strides);
 
-    size_t weights_strides[DIM];
+    Point<DIM> weights_strides;
     const auto weights_ptr = weights.ptr(weights_rect, weights_strides);
 
-    size_t output_strides[DIM];
+    Point<DIM> output_strides;
     const auto output_ptr = out.ptr(output_rect, output_strides);
 
     Pitches<DIM - 1> output_pitches;
@@ -324,24 +333,23 @@ struct NdimageConvolveImplBody<VariantKind::GPU, VAL, DIM, true> {
     const size_t num_blocks = (output_volume + THREADS_PER_BLOCK - 1) / THREADS_PER_BLOCK;
     const auto stream       = context.get_task_stream();
 
-    batched_convolve_kernel<<<num_blocks, THREADS_PER_BLOCK, 0, stream>>>(
-      output_ptr,
-      Point<DIM>(output_strides),
-      output_rect,
-      output_pitches,
-      output_volume,
-      output_rect.lo,
-      input_ptr,
-      Point<DIM>(input_strides),
-      input_rect,
-      weights_ptr,
-      Point<DIM>(weights_strides),
-      weights_rect,
-      mode,
-      cval,
-      origins,
-      false,
-      false);
+    batched_convolve_kernel<<<num_blocks, THREADS_PER_BLOCK, 0, stream>>>(output_ptr,
+                                                                          output_strides,
+                                                                          output_rect,
+                                                                          output_pitches,
+                                                                          output_volume,
+                                                                          output_rect.lo,
+                                                                          input_ptr,
+                                                                          input_strides,
+                                                                          input_rect,
+                                                                          weights_ptr,
+                                                                          weights_strides,
+                                                                          weights_rect,
+                                                                          mode,
+                                                                          cval,
+                                                                          origins,
+                                                                          false,
+                                                                          false);
   }
 };
 
