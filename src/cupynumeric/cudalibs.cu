@@ -128,7 +128,7 @@ std::string cufftPlanParams::to_string() const
 struct cufftPlanCache {
  private:
   // Maximum number of plans to keep per dimension
-  static constexpr int32_t MAX_PLANS = 4;
+  static constexpr int32_t MAX_PLANS = 16;
 
  private:
   struct LRUEntry {
@@ -487,8 +487,7 @@ cublasHandle_t CUDALibraries::get_cublas()
 {
   if (nullptr == cublas_) {
     CHECK_CUBLAS(cublasCreate(&cublas_));
-    const char* fast_math = getenv("CUPYNUMERIC_FAST_MATH");
-    if (fast_math != nullptr && atoi(fast_math) > 0) {
+    if (is_fast_math()) {
       // Enable acceleration of single precision routines using TF32 tensor cores.
       cublasStatus_t status = cublasSetMathMode(cublas_, CUBLAS_TF32_TENSOR_OP_MATH);
       if (status != CUBLAS_STATUS_SUCCESS) {
@@ -650,6 +649,11 @@ class UnloadCUDALibsTask : public CuPyNumericTask<UnloadCUDALibsTask> {
  public:
   static inline const auto TASK_CONFIG =
     legate::TaskConfig{legate::LocalTaskID{CUPYNUMERIC_UNLOAD_CUDALIBS}};
+
+#if LEGATE_DEFINED(CUPYNUMERIC_USE_CUSOLVERMP)
+  // cusolverMpDestroy internally calls ncclCommFinalize which is a collective operation.
+  static constexpr auto GPU_VARIANT_OPTIONS = legate::VariantOptions{}.with_concurrent(true);
+#endif
 
  public:
   static void gpu_variant(legate::TaskContext context)

@@ -38,7 +38,7 @@ if TYPE_CHECKING:
 
 if is_np2:
     from numpy.exceptions import AxisError
-else:
+else:  # pragma: no cover - NumPy 1.x compatibility
     from numpy import AxisError  # type: ignore[no-redef,attr-defined]
 
 _builtin_max = max
@@ -58,6 +58,24 @@ _STAT_FUNCTIONS_AXIS = {
     "minimum": lambda x, axis: amin(x, axis=axis, keepdims=True),
     "median": lambda x, axis: median(x, axis=axis, keepdims=True),
 }
+
+
+def _validate_repeat_repeats(repeats: Any) -> None:
+    # Scalar repeats may reach this helper before conversion in the ndarray
+    # input path. Cast here so validation matches the value later passed to
+    # the repeat thunk.
+    if np.ndim(repeats) == 0:
+        if np.int64(repeats) < 0:
+            raise ValueError("negative dimensions are not allowed")
+        return
+
+    if isinstance(repeats, ndarray):
+        if (repeats < 0).any():
+            raise ValueError("negative dimensions are not allowed")
+        return
+
+    if np.any(np.asarray(repeats) < 0):
+        raise ValueError("negative dimensions are not allowed")
 
 
 @add_boilerplate("A")
@@ -149,7 +167,7 @@ def repeat(a: ndarray, repeats: Any, axis: int | None = None) -> ndarray:
 
     Notes
     -----
-    Currently, repeat operations supports only 1D arrays
+    Currently, repeat operations support only 1D arrays
 
     See Also
     --------
@@ -186,6 +204,7 @@ def repeat(a: ndarray, repeats: Any, axis: int | None = None) -> ndarray:
                     category=UserWarning,
                 )
             repeats = np.int64(repeats)
+            _validate_repeat_repeats(repeats)
             return full((repeats,), cast(int | float, a))
         elif np.ndim(repeats) == 1 and len(repeats) == 1:
             if not isinstance(repeats, int):
@@ -194,6 +213,7 @@ def repeat(a: ndarray, repeats: Any, axis: int | None = None) -> ndarray:
                     category=UserWarning,
                 )
             repeats = np.int64(repeats)
+            _validate_repeat_repeats(repeats[0])
             return full((repeats[0],), cast(int | float, a))
         else:
             raise ValueError(
@@ -220,6 +240,8 @@ def repeat(a: ndarray, repeats: Any, axis: int | None = None) -> ndarray:
     if np.ndim(repeats) == 1:
         if repeats.shape[0] == 1 and repeats.shape[0] != array.shape[axis_int]:
             repeats = repeats[0]
+
+    _validate_repeat_repeats(repeats)
 
     # repeats is a scalar.
     if np.ndim(repeats) == 0:
@@ -621,10 +643,6 @@ def _set_wrap_both(
     filled_hi = original_center_hi + (pad_width[axis][1] - right_pad)
     filled_length = filled_hi - filled_lo + 1
 
-    # Calculate how much we can wrap in this iteration
-    if filled_length == 0:
-        # Can't wrap from empty center
-        return 0, 0
     left_chunk = min(left_pad, filled_length)
     right_chunk = min(right_pad, filled_length)
 
@@ -1044,8 +1062,6 @@ def pad(
         elif mode in {"reflect", "symmetric"}:
             allowed_kwargs = {"reflect_type"}
         elif mode == "wrap":
-            allowed_kwargs = set()
-        else:
             allowed_kwargs = set()
 
         unsupported_kwargs = set(kwargs) - allowed_kwargs

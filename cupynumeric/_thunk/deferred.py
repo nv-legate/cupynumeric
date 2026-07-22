@@ -16,7 +16,6 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable
-from dataclasses import dataclass
 from enum import IntEnum, unique
 from functools import reduce
 from itertools import chain
@@ -57,6 +56,9 @@ from ..lib.array_utils import normalize_axis_tuple
 from .._array.doctor import doctor
 from .._array.util import convert_to_cupynumeric_ndarray
 from .._utils.array import (
+    _contains_scalar_boolean_index,
+    _expand_ellipsis,
+    _is_scalar_boolean_index,
     is_advanced_indexing,
     max_identity,
     min_identity,
@@ -86,6 +88,14 @@ from ..linalg._solve import solve_deferred
 from ..linalg._svd import svd_deferred
 from ..runtime import runtime
 from ..settings import settings
+from ._advanced_indexing import _project_scalar, _slice_store
+from ._indexing_strategy import (
+    Basic,
+    BoolMask,
+    General,
+    IntArraySingleAxis,
+    Strategy,
+)
 from ._sort import sort_deferred
 
 if TYPE_CHECKING:
@@ -117,6 +127,20 @@ def _prod(tpl: Sequence[int]) -> int:
     return reduce(lambda a, b: a * b, tpl, 1)
 
 
+def _broadcastable_to(src: Sequence[int], dst: Sequence[int]) -> bool:
+    """Whether ``src`` can be numpy-broadcast *up* to ``dst`` (one-directional).
+
+    ``src`` may have fewer dims than ``dst``; aligning from the right, each
+    ``src`` extent must equal the corresponding ``dst`` extent or be ``1``.
+    """
+    if len(src) > len(dst):
+        return False
+    # strict=False is intentional: src may be shorter than dst (checked above).
+    return all(
+        s in (1, d) for s, d in zip(reversed(src), reversed(dst), strict=False)
+    )
+
+
 # Type alias for NumPy-style indexing keys
 # An indexing key can be:
 # - int: integer index
@@ -134,29 +158,6 @@ if TYPE_CHECKING:
 else:
     # At runtime, IndexKey is just an alias for Any
     IndexKey: TypeAlias = Any
-
-
-@dataclass(frozen=True)
-class BooleanIndexingContext:
-    """
-    Prepared context for boolean array indexing operations.
-
-    Attributes
-    ----------
-    transformed_array : DeferredArray
-        Array after transformations and transpose
-    bool_key : DeferredArray
-        Boolean indexing array (mask)
-    inverted_transpose_indices : tuple[int, ...] | None
-        Indices to undo transpose (None if no transpose)
-    transpose_index : int
-        Original position of boolean array
-    """
-
-    transformed_array: DeferredArray
-    bool_key: DeferredArray
-    inverted_transpose_indices: tuple[int, ...] | None
-    transpose_index: int
 
 
 legate_runtime = get_legate_runtime()
@@ -281,232 +282,6 @@ def _make_deferred_binary_ufunc(ufunc: binary_ufunc) -> Callable[..., ndarray]:
         )
 
     return method
-
-
-def _apply_non_boolean_keys(
-    new_key: tuple[Any, ...],
-    store: LogicalStore,
-    transpose_index: int,
-    slice_store_func: Any,
-) -> tuple[LogicalStore, int]:
-    """
-    Apply non-boolean indexing keys (int, slice, newaxis) to a store.
-
-    This is a helper function for boolean array indexing that applies
-    transformations like integer indexing, slicing, and newaxis before
-    the boolean indexing operation.
-
-    Parameters
-    ----------
-    new_key : tuple
-        Tuple of indexing keys (excluding the boolean array)
-    store : LogicalStore
-        The store to transform
-    transpose_index : int
-        Original position of the boolean array in the full key
-    slice_store_func : callable
-        Function to call for slice operations (DeferredArray._slice_store)
-
-    Returns
-    -------
-    tuple[LogicalStore, int]
-        The transformed store and the new position of the boolean dimension
-    """
-    shift = 0  # Track dimension shifts due to projections
-    new_boolean_position = transpose_index
-
-    for dim, k in enumerate(new_key):
-        # Determine if this key affects dimensions before the boolean array
-        affects_boolean_position = dim < transpose_index
-
-        if isinstance(k, int):
-            # Integer indexing: select a specific slice along this dimension
-            if k < 0:
-                # Convert negative indices
-                k += store.shape[dim + shift]
-            store = store.project(dim + shift, k)
-            shift -= 1  # Projection reduces dimensionality
-            # If this projection is before the boolean dimension, adjust its position
-            if affects_boolean_position:
-                new_boolean_position -= 1
-        elif k is np.newaxis:
-            # Add a new dimension of size 1
-            store = store.promote(dim + shift, 1)
-            # If this promotion is before the boolean dimension, adjust its position
-            if affects_boolean_position:
-                new_boolean_position += 1
-        elif isinstance(k, slice):
-            # Slice indexing: select a range along this dimension
-            k, store = slice_store_func(k, store, dim + shift)
-            # Slicing doesn't change dimensionality, so no adjustment needed
-        else:
-            raise TypeError(
-                "Unsupported entry type passed to advanced indexing operation"
-            )
-
-    return store, new_boolean_position
-
-
-def _execute_boolean_indexing_task(
-    rhs: DeferredArray, key: DeferredArray, is_set: bool
-) -> DeferredArray:
-    """
-    Execute the ADVANCED_INDEXING task for boolean indexing.
-
-    This is shared logic for both get and set operations.
-
-    Parameters
-    ----------
-    rhs : DeferredArray
-        The input array (after transformations and transpose)
-    key : DeferredArray
-        The boolean mask (will be promoted to match rhs dimensionality)
-    is_set : bool
-        Whether this is a set operation
-
-    Returns
-    -------
-    DeferredArray
-        The raw output from the ADVANCED_INDEXING task
-    """
-    rhs_store = rhs.base
-    key_store = key.base
-
-    # Promote the boolean key to match the full dimensionality
-    key_dims = key_store.ndim
-    for i in range(key_dims, rhs_store.ndim):
-        key_store = key_store.promote(i, rhs_store.shape[i])
-
-    # Determine output data type
-    # For set operations, we return Point<N> type for indirect copy operations
-    out_dtype = ty.point_type(rhs_store.ndim) if is_set else rhs_store.type
-
-    # Dimensions to which a boolean mask is applied are flattened
-    out = runtime.create_unbound_thunk(
-        out_dtype, ndim=rhs_store.ndim - key.ndim + 1
-    )
-
-    # Set up and execute the ADVANCED_INDEXING task
-    task = legate_runtime.create_auto_task(
-        rhs.library, CuPyNumericOpCode.ADVANCED_INDEXING
-    )
-    task.add_output(out.base)
-    p_rhs = task.add_input(rhs_store)
-    p_key = task.add_input(key_store)
-    task.add_scalar_arg(is_set, ty.bool_)
-
-    # Add constraints for proper data alignment and broadcasting
-    task.add_constraint(align(p_rhs, p_key))
-    if rhs_store.ndim > 1:
-        task.add_constraint(broadcast(p_rhs, range(1, rhs_store.ndim)))
-
-    # Execute the boolean indexing task
-    task.execute()
-
-    return out
-
-
-def _process_boolean_array_index_get(
-    ctx: BooleanIndexingContext,
-) -> tuple[bool, DeferredArray, DeferredArray, DeferredArray]:
-    """
-    Process boolean array indexing for get operations: result = a[bool_mask]
-
-    Parameters
-    ----------
-    ctx : BooleanIndexingContext
-        The prepared boolean indexing context
-
-    Returns
-    -------
-    tuple[bool, DeferredArray, DeferredArray, DeferredArray]
-        (False, rhs, out, self) tuple containing the indexing result
-    """
-    rhs = ctx.transformed_array
-    key = ctx.bool_key
-
-    # Handle edge cases where either the key or input array is empty
-    if key.size == 0 or rhs.size == 0:
-        # Calculate the number of selected elements
-        if rhs.size == 0 and key.size != 0:
-            s = key.nonzero()[0].size
-        else:
-            s = 0
-
-        # Calculate output shape
-        out_shape = (s,) + tuple(
-            rhs.shape[i] for i in range(key.ndim, rhs.ndim)
-        )
-
-        out = runtime.create_deferred_thunk(out_shape, rhs.base.type)
-        out.fill(np.zeros((), dtype=out.dtype))
-        return False, rhs, out, ctx.transformed_array
-
-    # Execute the ADVANCED_INDEXING task
-    out = _execute_boolean_indexing_task(rhs, key, is_set=False)
-
-    return False, rhs, out, ctx.transformed_array
-
-
-def _process_boolean_array_index_set(
-    ctx: BooleanIndexingContext, value: Any
-) -> tuple[bool, DeferredArray, DeferredArray, DeferredArray]:
-    """
-    Process boolean array indexing for set operations: a[bool_mask] = value
-
-    Parameters
-    ----------
-    ctx : BooleanIndexingContext
-        The prepared boolean indexing context
-    value : Any
-        The value to assign
-
-    Returns
-    -------
-    tuple[bool, DeferredArray, DeferredArray, DeferredArray]
-        (True, rhs, out, self) tuple containing the indexing result
-    """
-    rhs = ctx.transformed_array
-    key = ctx.bool_key
-
-    # Handle edge cases where either the key or input array is empty
-    if key.size == 0 or rhs.size == 0:
-        # Calculate the number of selected elements
-        if rhs.size == 0 and key.size != 0:
-            s = key.nonzero()[0].size
-        else:
-            s = 0
-
-        # Calculate output shape
-        out_shape = (s,) + tuple(
-            rhs.shape[i] for i in range(key.ndim, rhs.ndim)
-        )
-
-        out = runtime.create_deferred_thunk(out_shape, rhs.base.type)
-        out.fill(np.zeros((), dtype=out.dtype))
-        return False, rhs, out, ctx.transformed_array
-
-    # Optimization for scalar assignment: a[bool_mask] = scalar_value
-    has_scalar_value = value is not None and value.size == 1
-    can_use_putmask = (
-        has_scalar_value
-        and ctx.inverted_transpose_indices is None  # No transpose was applied
-        and ctx.transpose_index == 0  # Boolean array was at the beginning
-    )
-
-    if can_use_putmask:
-        # Use putmask for efficient scalar assignment
-        mask = DeferredArray(base=key.base)
-        rhs.putmask(mask, value)
-        return False, rhs, rhs, ctx.transformed_array
-
-    # Execute the ADVANCED_INDEXING task
-    out = _execute_boolean_indexing_task(rhs, key, is_set=True)
-
-    # Note: For set operations, we don't apply inverted transpose to the output
-    # The output is used for the indirect copy operation, not returned to the user
-
-    return True, rhs, out, ctx.transformed_array
 
 
 class DeferredArray:
@@ -735,283 +510,250 @@ class DeferredArray:
         store_copy.copy(store_to_copy, deep=True)
         return store_copy
 
-    @staticmethod
-    def _slice_store(
-        k: slice, store: LogicalStore, dim: int
-    ) -> tuple[slice, LogicalStore]:
-        start = k.start
-        end = k.stop
-        step = k.step
-        size = store.shape[dim]
-
-        if start is not None:
-            if start < 0:
-                start += size
-            start = max(0, min(size, start))
-        if end is not None:
-            if end < 0:
-                end += size
-            end = max(0, min(size, end))
-        if (
-            (start is not None and start == size)
-            or (end is not None and end == 0)
-            or (start is not None and end is not None and start >= end)
-        ):
-            start = 0
-            end = 0
-            step = 1
-        k = slice(start, end, step)
-
-        if start == end and start == 0:  # empty slice
-            # Only project if the dimension has non-zero extent.
-            # If the dimension already has extent 0, we can't project index 0
-            # since it's out of bounds [0, 0).
-            if size > 0:
-                store = store.project(dim, 0)
-                store = store.promote(dim, 0)
-            # If size == 0, store is already empty in this dimension
-        else:
-            store = store.slice(dim, k)
-
-        return k, store
-
-    def _try_single_boolean_array_index_get(
-        self, key: IndexKey
-    ) -> tuple[bool, DeferredArray, DeferredArray, DeferredArray] | None:
-        """
-        Try to handle single boolean array indexing for get operations: result = a[bool_mask]
-
-        Args:
-            key: The indexing key
-
-        Returns:
-            None if this is not a single boolean array case
-            (False, rhs, out, self) tuple if successfully handled (False indicates get operation)
-        """
-        if (prepared := self._prepare_boolean_array_indexing(key)) is None:
-            return None
-
-        return _process_boolean_array_index_get(prepared)
-
-    def _try_single_boolean_array_index_set(
-        self, key: IndexKey, value: Any
-    ) -> tuple[bool, DeferredArray, DeferredArray, DeferredArray] | None:
-        """
-        Try to handle single boolean array indexing for set operations: a[bool_mask] = value
-
-        Args:
-            key: The indexing key
-            value: The value to assign
-
-        Returns:
-            None if this is not a single boolean array case
-            (True, rhs, out, self) tuple if successfully handled (True indicates set operation)
-        """
-        if (prepared := self._prepare_boolean_array_indexing(key)) is None:
-            return None
-
-        return _process_boolean_array_index_set(prepared, value)
-
     def _prepare_boolean_array_indexing(
         self, key: IndexKey
-    ) -> BooleanIndexingContext | None:
+    ) -> BoolMask | None:
+        """Return a BoolMask for boolean array indexing patterns:
+
+        - ``a[mask]`` or ``a[(mask,)]`` — single boolean array, any ndim.
+        - ``a[mask, :, :]``, ``a[:, mask]``, ``a[:, mask, :]``, etc. —
+          one 1-D boolean array at any single axis with ``slice(None)`` on
+          all remaining axes.
+
+        ``Ellipsis`` is normalized to explicit ``slice(None)`` co-keys, so
+        ``a[..., mask]`` routes here just like ``a[:, mask]`` / ``a[:, :, mask]``.
+
+        Returns ``None`` for everything else — integer arrays, multiple
+        boolean arrays, or non-slice(None) co-keys.
         """
-        Prepare single boolean array indexing by validating and transforming the array.
+        bool_key: DeferredArray
+        bool_axis: int
 
-        This function detects if the indexing operation involves exactly one boolean array,
-        validates shapes, applies necessary transformations (int, slice, newaxis), and
-        transposes to move boolean dimensions to the front.
+        # Expand Ellipsis into slice(None) so ``a[..., mask]`` is handled the
+        # same as an explicit all-slice key instead of falling through to
+        # General (Ellipsis is not slice(None) and would fail the co-key check).
+        if isinstance(key, tuple):
+            key = _expand_ellipsis(key, self.ndim)
 
-        Args:
-            key: The indexing key (can be a single array or tuple of indices)
-
-        Returns:
-            None if this is not a single boolean array case or if complex transformations
-            make it unsuitable for the optimized path.
-
-            Otherwise returns a BooleanIndexingContext containing:
-            - transformed_array: The array after transformations and transpose
-            - bool_key: The boolean indexing array
-            - inverted_transpose_indices: Indices to undo the transpose (None if no transpose)
-            - transpose_index: Original position of the boolean array
-        """
-        # Case 1: Direct boolean array indexing like a[bool_mask]
-        if isinstance(key, DeferredArray) and key.dtype == bool:
-            # Simple case: no transpose needed, boolean array is already at position 0
-            bool_key = (
-                runtime.to_deferred_array(key, read_only=True)
-                if not isinstance(key, DeferredArray)
-                else key
-            )
-            return BooleanIndexingContext(
-                transformed_array=self,
-                bool_key=bool_key,
-                inverted_transpose_indices=None,
-                transpose_index=0,
-            )
-
-        # Case 2: Tuple indexing with exactly one boolean array like a[:, bool_mask, :]
-        if not isinstance(key, tuple):
-            return None  # Not a tuple, can't be our target case
-
-        # Expand ellipsis (...) to explicit slice(None) entries
-        key = self._unpack_ellipsis(key, self.ndim)
-
-        # Scan through the key tuple to find boolean arrays
-        # Find all array indices in the key
-        array_indices = [
-            i for i, k in enumerate(key) if isinstance(k, DeferredArray)
-        ]
-
-        # We only handle the case with exactly one array
-        if len(array_indices) != 1:
+        if isinstance(key, DeferredArray) and key.dtype == np.dtype(bool):
+            # Bare boolean array: a[mask]
+            bool_key = key
+            bool_axis = 0
+        elif isinstance(key, tuple) and 1 <= len(key) <= max(self.ndim, 1):
+            # Tuple: find exactly one boolean array; all others must be slice(None)
+            found_bool: DeferredArray | None = None
+            bool_axis = -1
+            valid = True
+            for i, elem in enumerate(key):
+                if isinstance(elem, DeferredArray) and elem.dtype == np.dtype(
+                    bool
+                ):
+                    if found_bool is not None:
+                        valid = False
+                        break
+                    found_bool = elem
+                    bool_axis = i
+                elif not (isinstance(elem, slice) and elem == slice(None)):
+                    valid = False
+                    break
+            if not valid or found_bool is None:
+                return None
+            # A boolean array at a non-leading axis must be 1-D.
+            if bool_axis > 0 and found_bool.ndim != 1:
+                return None
+            bool_key = found_bool
+        else:
             return None
 
-        transpose_index = array_indices[0]
-
-        # Non-boolean arrays are handled by general advanced indexing
-        if key[transpose_index].dtype != bool:
-            return None
-
-        # Now we have exactly one boolean array at position transpose_index
-        # We need to apply other transformations first, then transpose to move boolean dimensions to front
-        # This optimization avoids expensive copy operations in the advanced indexing task
-
-        lhs = self
-        bool_key = key[transpose_index]
-        key_dim = bool_key.ndim  # Boolean array can be multi-dimensional
-
-        # Validate boolean array shape compatibility BEFORE any transformations
-        # The boolean array's dimensions must match the corresponding dimensions of the original array
-        # at the original transpose_index position
-        if not isinstance(bool_key, DeferredArray):
-            bool_key = runtime.to_deferred_array(bool_key, read_only=True)
-
-        for i in range(key_dim):
-            original_dim_index = transpose_index + i
-            if original_dim_index >= lhs.ndim:
+        # Shape validation
+        if bool_axis == 0:
+            # A boolean index consumes bool_key.ndim leading dims; any trailing
+            # slice(None) co-keys each consume one more. Too many total dims is
+            # an IndexError (like NumPy) -- for both the bare ``a[mask]`` and the
+            # tuple ``a[mask, :, :]`` spellings.
+            trailing = len(key) - 1 if isinstance(key, tuple) else 0
+            if bool_key.ndim + trailing > self.ndim:
+                extra = (
+                    f" with {trailing} trailing slice(s)" if trailing else ""
+                )
+                raise IndexError(
+                    f"too many indices for array: array is "
+                    f"{self.ndim}-dimensional, but a "
+                    f"{bool_key.ndim}-dimensional boolean index{extra} was given"
+                )
+            # Each mask axis must match the corresponding leading axis of self.
+            # (bool_key.ndim <= self.ndim is guaranteed above, so i < self.ndim.)
+            for i in range(bool_key.ndim):
+                if bool_key.shape[i] != self.shape[i]:
+                    raise ValueError(
+                        f"shape of the boolean index array for dimension {i} "
+                        f"doesn't match the input array shape at position {i}: "
+                        f"expected {self.shape[i]}, got {bool_key.shape[i]}"
+                    )
+        else:
+            # 1-D mask at non-leading axis: size must match that axis.
+            if bool_key.shape[0] != self.shape[bool_axis]:
                 raise ValueError(
-                    f"Boolean array has {key_dim} dimensions but can't index "
-                    f"starting at position {transpose_index} in array with {lhs.ndim} dimensions"
-                )
-            if bool_key.shape[i] != lhs.shape[original_dim_index]:
-                raise ValueError(
-                    f"shape of the boolean index array for dimension {i} "
-                    f"doesn't match the input array shape at position {original_dim_index}: "
-                    f"expected {lhs.shape[original_dim_index]}, got {bool_key.shape[i]}"
+                    f"shape of the boolean index array for dimension {bool_axis} "
+                    f"doesn't match the input array shape at position {bool_axis}: "
+                    f"expected {self.shape[bool_axis]}, got {bool_key.shape[0]}"
                 )
 
-        # First, apply all non-boolean transformations to get the correct intermediate array
-        # We need to track how the boolean dimension position changes due to these transformations
-        new_boolean_position = transpose_index
+        # Build a transposed view that places the mask axis at position 0 so
+        # that ADVANCED_INDEXING always sees the bool dimension first.
+        if bool_axis == 0:
+            transformed: DeferredArray = self
+        else:
+            perm = [bool_axis] + [
+                i for i in range(self.ndim) if i != bool_axis
+            ]
+            transformed = self.transpose(perm)
 
-        # Process all the other keys in the tuple (everything except the boolean array)
-        # These need to be applied BEFORE transpose to get the correct dimensions
-        # Keys before boolean array
-        keys_before = (key[i] for i in range(0, transpose_index))
-        # Keys after boolean array
-        keys_after = (key[i] for i in range(transpose_index + 1, len(key)))
-
-        new_key = tuple(chain(keys_before, keys_after))
-
-        # Apply the non-boolean keys first
-        if new_key:
-            store, new_boolean_position = _apply_non_boolean_keys(
-                new_key, lhs.base, transpose_index, DeferredArray._slice_store
-            )
-            # Wrap the modified store back into a DeferredArray
-            lhs = DeferredArray(store)
-
-        # Now calculate transpose indices based on the transformed array dimensions
-        # Move the boolean dimensions from new_boolean_position to the front
-        # Boolean dimensions first
-        bool_dims = range(new_boolean_position, new_boolean_position + key_dim)
-
-        # Dimensions before boolean array
-        before_dims = range(0, new_boolean_position)
-
-        # Dimensions after boolean array
-        after_dims = range(new_boolean_position + key_dim, lhs.ndim)
-
-        transpose_indices = tuple(chain(bool_dims, before_dims, after_dims))
-
-        # Apply the transpose to move boolean dimensions to the front
-        # Only transpose if boolean array is not already at position 0
-        if new_boolean_position != 0:
-            lhs = lhs.transpose(transpose_indices)
-
-        # Calculate inverted transpose indices to undo the transpose after boolean indexing
-        # This is needed to restore the correct dimension order in the final result
-        inverted_transpose_indices = None
-        if new_boolean_position != 0:
-            # Create the inverse permutation of the transpose
-            inverted_transpose_indices = tuple(
-                i
-                for i, k in sorted(
-                    enumerate(transpose_indices), key=lambda x: x[1]
-                )
-            )
-
-        # For complex cases with transformations, fall back to the general advanced indexing
-        # The transformation pipeline is complex and error-prone for boolean indexing
-        # It's safer to let the general advanced indexing handle these cases
-        # Fallback to general advanced indexing if there are transformations
-        # or if the boolean position changed
-        if new_key or new_boolean_position != transpose_index:
-            # Fall back to general advanced indexing for complex cases
-            return None
-
-        # Simple case: boolean indexing without complex transformations
-        # Return the prepared arrays and metadata
-        return BooleanIndexingContext(
-            transformed_array=lhs,
+        return BoolMask(
+            array=self,
+            transformed_array=transformed,
             bool_key=bool_key,
-            inverted_transpose_indices=inverted_transpose_indices,
-            transpose_index=new_boolean_position,
+            transpose_index=bool_axis,
         )
 
-    def _check_if_can_use_take(
+    def _can_use_take(
         self, computed_key: tuple[Any, ...]
-    ) -> tuple[bool, int, DeferredArray | None]:
+    ) -> tuple[bool, int, DeferredArray | None, DeferredArray, list[int]]:
         """
         Check if indexing can be routed through np.take.
 
-        Returns True when the key is a single 1-D integer index array on one
-        axis with slice(None) on all other axes, i.e.:
-            a[indices, :, :]   or   a[:, indices]   etc.
-        This pattern is equivalent to np.take(a, indices, axis=mask_axis) and
-        is handled by _advanced_indexing_using_take.
+        Returns True when the key has exactly one 1-D integer index array and
+        all other elements are slice(None), non-trivial slices, integer
+        scalars, or np.newaxis, e.g.:
+            a[indices, :, :]    a[:, indices]      a[0, indices]
+            a[indices, :n//2]   a[np.newaxis, indices, :]
+        Integer scalars are projected out (store.project); partial slices are
+        applied as zero-copy view transforms (_slice_store); np.newaxis entries
+        are stripped before the take and re-inserted via promote() on the
+        result.  The returned ``projected`` is the post-transformation view;
+        ``mask_axis`` is relative to that view; ``promote_dims`` lists
+        dimensions to promote in the take result for np.newaxis handling.
         """
         can_use_take_path = False
         mask_axis = -1
+        mask_pos = -1
         mask_array = None
+        promote_dims: list[int] = []
 
-        if all(dim > 0 for dim in self.shape):  # no zero-size dimensions
-            array_positions = []
+        if all(dim > 0 for dim in self.shape):
+            array_positions: list[int] = []
+            scalar_positions: list[int] = []
+            all_others_are_valid = True
 
-            # Find all positions with arrays and verify everything else is slice(None)
-            all_others_are_slices = True
             for i, element in enumerate(computed_key):
                 if isinstance(element, DeferredArray):
                     array_positions.append(i)
-                elif not (
-                    isinstance(element, slice) and element == slice(None)
+                elif element is np.newaxis:
+                    pass
+                elif isinstance(element, slice):
+                    pass
+                elif (
+                    np.isscalar(element)
+                    and isinstance(element, (int, np.integer))
+                    and not isinstance(element, (bool, np.bool_))
                 ):
-                    all_others_are_slices = False
+                    scalar_positions.append(i)
+                else:
+                    all_others_are_valid = False
                     break
 
-            # Exactly one array key, all other keys are slice(None)
-            if len(array_positions) == 1 and all_others_are_slices:
-                mask_axis = array_positions[0]
-                array_element = computed_key[mask_axis]
+            # Every key element except np.newaxis consumes one source
+            # dimension. Reject over-indexed keys (e.g. ``a[idx, :]`` on a
+            # 1-D array, or ``a[idx, :, :]`` on a 2-D array) so they fall
+            # through to General and raise "too many indices" like NumPy,
+            # instead of silently behaving like ``a[idx]``.
+            source_dims_used = sum(
+                1 for element in computed_key if element is not np.newaxis
+            )
 
-                if array_element.ndim == 1 and array_element.dtype != bool:
-                    # Empty index arrays are fine — np.take(a, [], axis=k) returns an
-                    # empty result without a task-submission error.
+            if (
+                len(array_positions) == 1
+                and all_others_are_valid
+                and source_dims_used <= self.ndim
+            ):
+                mask_pos = array_positions[0]
+                array_element = computed_key[mask_pos]
+
+                if array_element.ndim == 1 and array_element.dtype != np.dtype(
+                    bool
+                ):
+                    # Empty index arrays are fine — np.take(a, [], axis=k)
+                    # returns an empty result without a task-submission error.
                     can_use_take_path = True
                     mask_array = array_element
 
-        return can_use_take_path, mask_axis, mask_array
+                    # When a scalar and the index array are separated by any
+                    # basic-index element (slice or np.newaxis), NumPy treats
+                    # the advanced indices as non-contiguous and prepends the
+                    # advanced dims to the output
+                    # (e.g. x[1, :, idx] → (L, 3) not (3, L);
+                    #       x[1, None, idx] → (L, 1) not (1, L)).
+                    # TAKE produces the in-place shape, which disagrees
+                    # whenever there are also basic-index dims before the array
+                    # in the key.  Specifically:
+                    #  - scalar BEFORE array, separated by a basic-index →
+                    #    always unsafe (the basic-index IS before the array).
+                    #  - scalar AFTER array, separated by a basic-index →
+                    #    unsafe only when an additional basic-index precedes
+                    #    the array (e.g. x[:, idx, :, -1] → wrong; but
+                    #    x[idx, :, -1] → correct because no basic-index
+                    #    precedes the array).
+                    def _is_basic(q: int) -> bool:
+                        e = computed_key[q]
+                        return isinstance(e, slice) or e is np.newaxis
+
+                    has_basic_before_array = any(
+                        _is_basic(q) for q in range(mask_pos)
+                    )
+                    for p in scalar_positions:
+                        lo, hi = min(p, mask_pos), max(p, mask_pos)
+                        separated = any(
+                            _is_basic(q) for q in range(lo + 1, hi)
+                        )
+                        if separated and (
+                            p < mask_pos or has_basic_before_array
+                        ):
+                            can_use_take_path = False
+                            break
+
+        if can_use_take_path:
+            store = self.base
+            source_dim = 0
+            out_dim = 0
+
+            for pos, element in enumerate(computed_key):
+                if element is np.newaxis:
+                    promote_dims.append(out_dim)
+                    out_dim += 1
+                elif isinstance(element, DeferredArray):
+                    mask_axis = source_dim
+                    source_dim += 1
+                    out_dim += 1
+                elif isinstance(element, slice):
+                    if element != slice(None):
+                        store = _slice_store(element, store, source_dim)
+                    source_dim += 1
+                    out_dim += 1
+                else:  # scalar, already validated in the classification loop
+                    store = _project_scalar(store, source_dim, element)
+                    # source_dim not incremented: project removes the dim
+
+            projected: DeferredArray = DeferredArray(base=store)
+        else:
+            projected = self
+
+        return (
+            can_use_take_path,
+            mask_axis,
+            mask_array,
+            projected,
+            promote_dims,
+        )
 
     def _issue_gather_task(
         self,
@@ -1078,7 +820,11 @@ class DeferredArray:
         task.execute()
 
     def _zipgather(
-        self, start_index: int, arrays: tuple[Any, ...], check_bounds: bool
+        self,
+        start_index: int,
+        arrays: tuple[Any, ...],
+        check_bounds: bool,
+        prepared: tuple[int, tuple[Any, ...], int, NdShape] | None = None,
     ) -> DeferredArray | None:
         """
         Try the fused zip + gather fast path for advanced indexing.
@@ -1100,9 +846,19 @@ class DeferredArray:
         if runtime.num_procs != 1 or self.base.ndim == 0:
             return None
 
-        start_index, arrays, key_dim, out_shape = self._prepare_zip_indices(
-            start_index, arrays
-        )
+        if prepared is None:
+            # If every dimension is indexed by a 0-D scalar array, the output
+            # is scalar — bail before _prepare_zip_indices so the caller's
+            # _zip_indices call doesn't have to repeat the same work.
+            if len(arrays) == self.ndim and all(
+                isinstance(a, DeferredArray) and a.ndim == 0 for a in arrays
+            ):
+                return None
+            start_index, arrays, key_dim, out_shape = (
+                self._prepare_zip_indices(start_index, arrays)
+            )
+        else:
+            start_index, arrays, key_dim, out_shape = prepared
         if out_shape == ():
             return None
 
@@ -1172,14 +928,19 @@ class DeferredArray:
         arrays: tuple[Any, ...],
         new_self: DeferredArray,
         check_bounds: bool,
+        prepared: tuple[int, tuple[Any, ...], int, NdShape] | None = None,
     ) -> bool:
         """
         Try the fused zip + scatter fast path for advanced-indexing set.
 
-        Inputs are the outputs of ``_prepare_advanced_indexing_inputs``:
-        ``self`` is the (possibly copied) right-hand side, ``new_self`` is
-        the transformed destination view so we can stream updates back if
-        the prep had to materialize a copy.
+        ``self`` is the post-transformation destination view (LHS into which
+        values are scattered); ``value`` is the right-hand side being scattered
+        in; ``new_self`` is the original destination for copy-back when the
+        transformation materialized a distinct buffer.
+
+        When ``prepared`` is supplied it is used verbatim as
+        ``(start_index, raw_arrays, key_dim, out_shape)`` (see
+        ``_scatter_along_axis``).
 
         Returns ``True`` when the scatter ran in place; ``False`` lets the
         caller fall back to ``_zip_indices`` + ``_perform_scatter`` using
@@ -1188,16 +949,28 @@ class DeferredArray:
         if runtime.num_procs != 1 or self.base.ndim == 0:
             return False
 
-        start_index, arrays, key_dim, out_shape = self._prepare_zip_indices(
-            start_index, arrays
-        )
+        if prepared is None:
+            # Same scalar-output pre-check as _zipgather to avoid a double
+            # _prepare_zip_indices call when the caller falls back to
+            # _zip_indices.
+            if len(arrays) == self.ndim and all(
+                isinstance(a, DeferredArray) and a.ndim == 0 for a in arrays
+            ):
+                return False
+            start_index, arrays, key_dim, out_shape = (
+                self._prepare_zip_indices(start_index, arrays)
+            )
+        else:
+            start_index, arrays, key_dim, out_shape = prepared
         if out_shape == ():
             return False
 
         if value.shape != out_shape:
-            value_store = value._broadcast(out_shape)
+            value_store = value._broadcast_for_assignment(out_shape)
         else:
             value_store = value.base
+        if any(extent == 0 for extent in out_shape):
+            return True
 
         if value_store.has_scalar_storage:
             value_tmp = DeferredArray(base=value_store)
@@ -1225,16 +998,15 @@ class DeferredArray:
 
         return True
 
-    def _perform_gather(
+    def _dispatch_gather(
         self,
         result: LogicalStore,
         source: LogicalStore,
         index_array: LogicalStore,
     ) -> None:
         """
-        Performs a gather operation from source into result stores.
-        The implementation will switch between a single-processor gather task
-        and a multi-processor scatter operation depending on processor count.
+        Runtime-tier selection for gather: single-GPU task, NCCL all-to-all,
+        or Legate ``issue_gather``. Pure Layer-C dispatch — no bookkeeping.
         """
         if (
             runtime.num_procs == 1
@@ -1254,6 +1026,34 @@ class DeferredArray:
             self._nccl_all2all_gather(source, index_array, result)
         else:
             legate_runtime.issue_gather(result, source, index_array)
+
+    def _perform_gather(
+        self, source: DeferredArray, index_array: DeferredArray
+    ) -> DeferredArray:
+        """
+        High-level gather entry: allocates result, converts scalar futures,
+        and picks the runtime tier.
+
+        Single owner for advanced-indexing GET bookkeeping. Callers pass
+        DeferredArrays and receive a freshly-allocated result.
+        """
+        if source.base.has_scalar_storage:
+            source = source._convert_future_to_regionfield()
+        if index_array.base.has_scalar_storage:
+            index_array = index_array._convert_future_to_regionfield()
+            result_store = legate_runtime.create_store(
+                source.base.type,
+                shape=index_array.shape,
+                optimize_scalar=False,
+            )
+        else:
+            result_store = legate_runtime.create_store(
+                source.base.type, shape=index_array.base.shape
+            )
+        result = DeferredArray(base=result_store)
+
+        self._dispatch_gather(result.base, source.base, index_array.base)
+        return result
 
     def _issue_scatter_task(
         self,
@@ -1284,16 +1084,15 @@ class DeferredArray:
         task.add_broadcast(index_array)
         task.execute()
 
-    def _perform_scatter(
+    def _dispatch_scatter(
         self,
         result: LogicalStore,
         source: LogicalStore,
         index_array: LogicalStore,
     ) -> None:
         """
-        Performs a scatter operation from source into result stores.
-        The implementation will switch between a single-processor scatter task
-        and a multi-processor scatter operation depending on processor count.
+        Runtime-tier selection for scatter: single-GPU task, NCCL all-to-all,
+        or Legate ``issue_scatter``. Pure Layer-C dispatch — no bookkeeping.
         """
         if (
             runtime.num_procs == 1
@@ -1314,6 +1113,126 @@ class DeferredArray:
         else:
             legate_runtime.issue_scatter(result, index_array, source)
 
+    def _perform_scatter(
+        self,
+        source: DeferredArray,
+        index_array: DeferredArray,
+        destination: DeferredArray,
+        user_target: DeferredArray | None = None,
+    ) -> None:
+        """
+        High-level scatter entry: broadcasts source, converts scalar futures,
+        handles transformed-destination copy-back, and picks the runtime tier.
+
+        Single owner for advanced-indexing SET bookkeeping.
+
+        ``destination`` is the buffer the scatter writes into (typically a
+        transformed view or the fresh copy produced by
+        ``_prepare_advanced_indexing_inputs``); ``user_target`` is the array
+        the data should ultimately land in. If ``destination`` ends up being
+        materialized into a working buffer (transformed or scalar-storage),
+        that buffer is copied to ``user_target`` at the end. When omitted,
+        ``user_target`` defaults to ``destination`` (used by ``put``, where
+        the caller manages its own copy-back).
+        """
+        if user_target is None:
+            user_target = destination
+
+        use_nccl_scatter = (
+            settings.use_nccl_scatter()
+            and runtime.num_gpus > 1
+            and destination.base.ndim > 0
+            and source.base.ndim > 0
+            and index_array.base.ndim > 0
+        )
+
+        # Source broadcast / materialization.
+        # _all2all_scatter cannot handle broadcast-transformed source stores
+        # (shape mismatch case), so materialize. Transformed stores of matching
+        # shape are handled correctly by the NCCL task directly.
+        if source.shape != index_array.shape:
+            broadcasted = source._broadcast_for_assignment(
+                index_array.base.shape
+            )
+            if index_array.size == 0:
+                return
+            source = source._copy_store(broadcasted)
+        elif index_array.size == 0:
+            return
+        elif not use_nccl_scatter and source.base.transformed:
+            source = source._copy_store(source.base)
+
+        if source.base.has_scalar_storage:
+            source = source._convert_future_to_regionfield()
+
+        if index_array.base.has_scalar_storage:
+            index_array = index_array._convert_future_to_regionfield()
+
+        # Scatter into a working buffer if destination is transformed or scalar-storage.
+        lhs = destination
+        if lhs.base.has_scalar_storage:
+            lhs = lhs._convert_future_to_regionfield()
+        if not use_nccl_scatter and lhs.base.transformed:
+            lhs = lhs._copy_store(lhs.base)
+
+        if index_array.size != 0:
+            self._dispatch_scatter(lhs.base, source.base, index_array.base)
+
+        # TODO this copy will be removed when affine copies are supported in
+        # Legion/Realm.
+        if lhs.base is not user_target.base:
+            user_target.copy(lhs, deep=True)
+
+    @staticmethod
+    def _materialize_future_index_arrays(
+        raw_arrays: tuple[Any, ...],
+    ) -> tuple[Any, ...]:
+        """Convert future/scalar-backed index stores to region fields.
+
+        The fused all2all tasks launch over an index space and read the
+        per-dim index arrays through region accessors.  A store backed by a
+        Legion ``Future`` (scalar storage, e.g. ``num.zeros((1,))``) would be
+        passed to the task as an external future, tripping Legion's dynamic
+        type check during argument resolution.  Mirror the legacy gather path
+        and materialize such stores into region fields first.
+        """
+        return tuple(
+            DeferredArray(base=a)._convert_future_to_regionfield().base
+            if (a.has_scalar_storage)
+            else a
+            for a in raw_arrays
+        )
+
+    @staticmethod
+    def _add_all2all_fused_scalars(
+        task: Any,
+        source_shape: tuple[int, ...],
+        narrays: int = 0,
+        key_dim: int = 0,
+        start_index: int = 0,
+        check_bounds: bool = False,
+    ) -> None:
+        """Append fused-ZIP metadata scalars to an All2All task.
+
+        Slots 0/1 (``staging_factor`` and ``global_index``) are appended by
+        the individual launcher because they are direction-specific.
+
+        Slot 2 is always ``narrays``.  When ``narrays == 0`` (legacy
+        Point<N> index input) no further scalars are needed.  When
+        ``narrays > 0`` the C++ task reads key_dim, start_index, the
+        source shape as one int64 extent per dimension (not a
+        ``DomainPoint`` future), and check_bounds.
+        """
+        task.add_scalar_arg(narrays, ty.int64)
+        if narrays == 0:
+            return
+        task.add_scalar_arg(key_dim, ty.int64)
+        task.add_scalar_arg(start_index, ty.int64)
+        task.add_scalar_arg(len(source_shape), ty.int64)
+        for extent in source_shape:
+            task.add_scalar_arg(extent, ty.int64)
+        task.add_scalar_arg(check_bounds, ty.bool_)
+
     def _nccl_all2all_gather(
         self,
         source: LogicalStore,
@@ -1321,9 +1240,19 @@ class DeferredArray:
         result: LogicalStore,
     ) -> None:
         """
-        Distributed gather via NCCL all-to-all.
+        Distributed gather via NCCL all-to-all (Point<N> path).
+
         Semantics: result[p] = source[index_array[p]] for all p.
-        Source is partitioned across ranks; indices may reference any rank's data.
+        Source is partitioned across ranks; indices may reference any
+        rank's data. ``index_array`` is a Point<source.ndim> store, as
+        produced by ``CUPYNUMERIC_ZIP``.
+
+        Prefer ``_nccl_zipgather`` (which skips the standalone ZIP task)
+        when the per-dim index arrays are still available — this entry
+        point exists for the rare path that already has a materialized
+        Point<N> store (e.g. ``rhs._zip_indices`` was already needed for
+        an unrelated reason). Internally it threads the same scalar
+        layout, with ``narrays = 0`` to select the Point<N> code path.
         """
         task = legate_runtime.create_auto_task(
             self.library, CuPyNumericOpCode.ALL2ALL_GATHER
@@ -1341,6 +1270,8 @@ class DeferredArray:
         # needed so all ranks pick the same K.
         task.add_scalar_arg(settings.all2all_staging_factor(), ty.float64)
         task.add_scalar_arg(index_array.volume, ty.uint64)
+
+        self._add_all2all_fused_scalars(task, tuple(source.shape))
         task.execute()
 
     def _all2all_scatter(
@@ -1350,12 +1281,15 @@ class DeferredArray:
         result: LogicalStore,
     ) -> None:
         """
-        Distributed scatter via NCCL all-to-all.
-        Semantics: result[index_array[p]] = source[p] for all p.
-        Result is partitioned across ranks; indices may reference any rank's data.
+        Distributed scatter via NCCL all-to-all (Point<N> path).
 
-        Duplicate target indices race (last-writer-wins is undefined), matching
-        the single-GPU CUPYNUMERIC_SCATTER task semantics.
+        Semantics: result[index_array[p]] = source[p] for all p.
+        Result is partitioned across ranks; indices may reference any
+        rank's data. See ``_nccl_all2all_gather`` for the Point<N>/fused
+        path choice — ``_nccl_zipscatter`` is the fused counterpart.
+
+        Duplicate target indices race (last-writer-wins is undefined),
+        matching the single-GPU CUPYNUMERIC_SCATTER task semantics.
         """
         task = legate_runtime.create_auto_task(
             self.library, CuPyNumericOpCode.ALL2ALL_SCATTER
@@ -1363,8 +1297,6 @@ class DeferredArray:
         task.add_input(source)
         task.add_input(index_array)
         task.add_output(result)
-        # Ensure cells of `result` that are not written by this scatter retain
-        # their existing values (mirrors `_issue_scatter_task`).
         task.add_input(result)
         task.add_alignment(source, index_array)
         task.add_nccl_communicator()
@@ -1373,11 +1305,356 @@ class DeferredArray:
         # aligned), so the same average-per-rank basis applies.
         task.add_scalar_arg(settings.all2all_staging_factor(), ty.float64)
         task.add_scalar_arg(index_array.volume, ty.uint64)
+        self._add_all2all_fused_scalars(task, tuple(result.shape))
         task.execute()
+
+    def _nccl_zipgather(
+        self,
+        start_index: int,
+        arrays: tuple[Any, ...],
+        check_bounds: bool,
+        prepared: tuple[int, tuple[Any, ...], int, NdShape] | None = None,
+    ) -> DeferredArray | None:
+        """
+        Fused multi-GPU advanced-indexing gather.
+
+        Mirrors the single-GPU ``_zipgather`` but for the multi-rank NCCL
+        all-to-all path: rather than launching the CUPYNUMERIC_ZIP task to
+        materialize a Point<N> store and then feeding that to
+        ``_nccl_all2all_gather``, the per-dim int64 index arrays are
+        passed directly into the all2all task, which reconstructs the
+        Point<N> on the fly inside its kernels.
+
+        Returns the gather result thunk on success, or ``None`` to fall
+        back to ``_zip_indices`` + ``_nccl_all2all_gather`` when the path
+        is not eligible..
+        """
+        if self.base.ndim == 0:
+            return None
+
+        if prepared is None:
+            start_index, raw_arrays, key_dim, out_shape = (
+                self._prepare_zip_indices(start_index, arrays)
+            )
+        else:
+            start_index, raw_arrays, key_dim, out_shape = prepared
+        if out_shape == () or raw_arrays[0].ndim == 0:
+            return None
+
+        # Materialize any future/scalar-backed inputs into region fields before
+        # they reach the index-space all2all task (mirrors the legacy gather
+        # path, which converts both the source and the index stores via
+        # ``_convert_future_to_regionfield``).  A future-backed input would
+        # otherwise be handed to Legion as an external future and abort the
+        # task during argument resolution, before the task body runs.
+        source = self
+        if source.base.has_scalar_storage:
+            source = source._convert_future_to_regionfield()
+        raw_arrays = self._materialize_future_index_arrays(raw_arrays)
+
+        result = runtime.create_deferred_thunk(out_shape, self.base.type)
+
+        task = legate_runtime.create_auto_task(
+            self.library, CuPyNumericOpCode.ALL2ALL_GATHER
+        )
+        if check_bounds:
+            task.throws_exception(IndexError)
+
+        task.add_input(source.base)
+        p_iter = task.add_output(result.base)
+        # Align every per-dim index array with the result iteration store.
+        # ``task.add_alignment`` only accepts stores; for partition variables
+        # we have to go through ``add_constraint(align(...))``.
+        for a in raw_arrays:
+            p_a = task.add_input(a)
+            task.add_constraint(align(p_iter, p_a))
+        # Partition only along the indexed (real) axes, keeping the promoted
+        # (broadcast) axes whole.  The partitioner cannot tile a broadcast
+        # axis, so without this it replicates the whole iteration store on
+        # every rank which can be large.
+        indexed_axes = set(range(start_index, start_index + key_dim))
+        broadcast_axes = [
+            ax for ax in range(result.base.ndim) if ax not in indexed_axes
+        ]
+        if broadcast_axes:
+            task.add_constraint(broadcast(p_iter, broadcast_axes))
+        task.add_nccl_communicator()
+
+        task.add_scalar_arg(settings.all2all_staging_factor(), ty.float64)
+        task.add_scalar_arg(result.base.volume, ty.uint64)
+        self._add_all2all_fused_scalars(
+            task,
+            self.shape,
+            narrays=len(raw_arrays),
+            key_dim=key_dim,
+            start_index=start_index,
+            check_bounds=check_bounds,
+        )
+        task.execute()
+        return result
+
+    def _nccl_zipscatter(
+        self,
+        value: DeferredArray,
+        start_index: int,
+        arrays: tuple[Any, ...],
+        new_self: DeferredArray,
+        check_bounds: bool,
+        prepared: tuple[int, tuple[Any, ...], int, NdShape] | None = None,
+    ) -> bool:
+        """
+        Fused multi-GPU advanced-indexing set.
+
+        Mirrors the single-GPU ``_zipscatter`` but for the multi-rank NCCL
+        all-to-all path: the per-dim int64 index arrays are fed directly
+        into the all2all scatter task, skipping the standalone
+        CUPYNUMERIC_ZIP launch and the materialized Point<N> store.
+
+        When ``prepared`` is supplied it is used verbatim as
+        ``(start_index, raw_arrays, key_dim, out_shape)`` instead of calling
+        ``_prepare_zip_indices``.  This lets the along-axis passthrough
+        feed a single full-rank index array with ``key_dim == 1``
+        so the kernel reconstructs the remaining coordinates from the
+        iteration point (see ``_scatter_along_axis``).
+
+        Returns ``True`` on success; ``False`` to fall back to
+        ``_zip_indices`` + ``_all2all_scatter`` when the path is not
+        eligible.
+        """
+        if self.base.ndim == 0:
+            return False
+
+        if prepared is None:
+            start_index, raw_arrays, key_dim, out_shape = (
+                self._prepare_zip_indices(start_index, arrays)
+            )
+        else:
+            start_index, raw_arrays, key_dim, out_shape = prepared
+        if out_shape == () or raw_arrays[0].ndim == 0:
+            return False
+
+        # Materialize any future/scalar-backed index arrays into region fields
+        # before they reach the index-space all2all task (see the matching
+        # comment in ``_nccl_zipgather``).
+        raw_arrays = self._materialize_future_index_arrays(raw_arrays)
+
+        # 0-D values (e.g. ``arr[[1, 2]] = 5``) are not fed through the fused
+        # all2all scatter: they fall back to ZIP + ``_perform_scatter``, which
+        # broadcasts the scalar and matches ``_can_skip_transformed_index_copy``
+        # (``set_value.ndim > 0``).  Boolean mask + scalar is handled earlier
+        # via ``_try_single_boolean_array_index_set`` → ADVANCED_INDEXING.
+        if value.base.ndim == 0:
+            return False
+
+        if value.shape != out_shape:
+            # ``_broadcast`` yields a transformed store backed by a small
+            # physical tile.  The all2all scatter iterates over this source
+            # store *and* reads the per-dim index arrays over the source rect,
+            # so a transformed/broadcast source makes Realm unable to build an
+            # affine accessor for the (dense) index arrays under partitioning.
+            # Materialize the broadcast value into a dense store first,
+            # mirroring the separate ZIP + scatter in ``set_item``.
+            broadcasted = value._broadcast_for_assignment(out_shape)
+        else:
+            broadcasted = value.base
+        if any(extent == 0 for extent in out_shape):
+            return True
+        value_store = (
+            value._copy_store(broadcasted).base
+            if value.shape != out_shape
+            else broadcasted
+        )
+
+        # Materialize Future-backed value stores before the all2all task sees
+        # them (mirrors ``_zipscatter``).  This is not the 0-D scalar case
+        # above; it covers deferred arrays that already match ``out_shape`` but
+        # are still stored as a Legion Future.
+        if value_store.has_scalar_storage:
+            value_store = (
+                DeferredArray(base=value_store)
+                ._convert_future_to_regionfield()
+                .base
+            )
+
+        lhs: DeferredArray = self
+        if lhs.base.has_scalar_storage:
+            lhs = lhs._convert_future_to_regionfield()
+
+        task = legate_runtime.create_auto_task(
+            self.library, CuPyNumericOpCode.ALL2ALL_SCATTER
+        )
+        if check_bounds:
+            task.throws_exception(IndexError)
+
+        p_iter = task.add_input(value_store)
+        task.add_output(lhs.base)
+        # Align every per-dim index array with the source (value) iteration
+        # store -- the all2all scatter iterates over `value`, not `result`.
+        # ``task.add_alignment`` only accepts stores; for partition variables
+        # we have to go through ``add_constraint(align(...))``.
+        for a in raw_arrays:
+            p_a = task.add_input(a)
+            task.add_constraint(align(p_iter, p_a))
+        # Partition only along the indexed (real) axes; keep promoted
+        # (broadcast) axes whole.  A broadcast index axis cannot be tiled, so
+        # without this the partitioner replicates the whole iteration store on
+        # every rank and the per-element request/peer buffers can be large.
+        indexed_axes = set(range(start_index, start_index + key_dim))
+        broadcast_axes = [
+            ax for ax in range(value_store.ndim) if ax not in indexed_axes
+        ]
+        if broadcast_axes:
+            task.add_constraint(broadcast(p_iter, broadcast_axes))
+        # Preserve unwritten cells of the destination (mirrors
+        # `_all2all_scatter`).
+        task.add_input(lhs.base)
+        task.add_nccl_communicator()
+
+        task.add_scalar_arg(settings.all2all_staging_factor(), ty.float64)
+        task.add_scalar_arg(value_store.volume, ty.uint64)
+        self._add_all2all_fused_scalars(
+            task,
+            lhs.shape,
+            narrays=len(raw_arrays),
+            key_dim=key_dim,
+            start_index=start_index,
+            check_bounds=check_bounds,
+        )
+        task.execute()
+
+        # If `_prepare_advanced_indexing_inputs` materialized `self` into a
+        # temporary copy, mirror the updated result back into the
+        # transformed destination view (parallels ``_zipscatter``).
+        if lhs is not new_self:
+            new_self.copy(lhs, deep=True)
+
+        return True
+
+    def _as_int64_index(self, indices: DeferredArray) -> DeferredArray:
+        """Return ``indices`` as an int64 deferred array (converting if
+        necessary).  The fused zip / scatter / gather tasks require int64
+        index stores; ``_prepare_zip_indices`` normally enforces this, but the
+        along-axis passthrough drivers bypass it."""
+        if indices.dtype != np.int64:
+            ind_64 = runtime.create_deferred_thunk(
+                shape=indices.shape, dtype=ty.int64
+            )
+            ind_64.convert(indices, warn=False)
+            return ind_64
+        return indices
+
+    def _along_axis_eligible(self, indices: DeferredArray, axis: int) -> bool:
+        """Whether the *_along_axis passthrough lowering can be used.
+
+        We feed a single full-rank index array straight into the fused
+        scatter/gather with ``key_dim == 1`` so ``build_source_point``
+        reconstructs the non-axis coordinates from the iteration point.  This
+        requires the index array to *be* the iteration domain (not a broadcast
+        view) so it is never a transformed store -- exactly what avoids the
+        AffineAccessor failure in the fused all2all path.
+        """
+        if self.base.ndim == 0 or indices.base.ndim == 0:
+            return False
+        if self.base.ndim != indices.base.ndim:
+            return False
+        if not (0 <= axis < indices.base.ndim):
+            return False
+        # The passthrough iterates over the index domain and copies the
+        # non-axis coordinates straight from the iteration point, so every
+        # non-axis extent must match the destination/source.  If the index
+        # array would need to broadcast against ``self`` (extent 1 vs N),
+        # defer to the generic fancy-index path which handles broadcasting.
+        for i in range(indices.base.ndim):
+            if i != axis and indices.shape[i] != self.shape[i]:
+                return False
+        # A transformed / future-backed index array would have to be
+        # materialized; that is exactly the copy we are trying to avoid, so
+        # defer those cases to the generic fancy-index path.
+        if indices.base.transformed or indices.base.has_scalar_storage:
+            return False
+        # The destination must be a plain region-backed store; transformed
+        # destinations are handled by the fancy-index path's copy-back logic.
+        if self.base.transformed or self.base.has_scalar_storage:
+            return False
+        return True
+
+    def _scatter_along_axis(
+        self,
+        value: DeferredArray,
+        indices: DeferredArray,
+        axis: int,
+        check_bounds: bool,
+    ) -> bool:
+        """Fused ``put_along_axis`` set without building broadcast coordinate
+        index arrays.
+
+        ``self`` is the destination ``a``.  Passes only the real ``indices``
+        array (placed at ``axis``, ``key_dim == 1``); the kernel fills the
+        other coordinates from the iteration point.  Returns ``True`` on
+        success, ``False`` to let the caller fall back to the generic
+        ``a[fancy_index] = values`` path.
+        """
+        if not self._along_axis_eligible(indices, axis):
+            return False
+        if value.base.ndim == 0:
+            return False
+        # The fused scatter copies value bytes into the destination, so the
+        # dtypes must already match.  Mixed-dtype puts (with their implicit
+        # conversion warning) are handled by the fancy-index fallback.
+        if value.dtype != self.dtype:
+            return False
+        # ``values`` must broadcast up to the index shape (numpy
+        # ``put_along_axis`` semantics).  When it does not (e.g. extra dims or
+        # mismatched extents), defer to the generic fancy-index path so it
+        # raises the appropriate ``ValueError`` instead of tripping an
+        # internal broadcast assertion in the fused task.
+        if not _broadcastable_to(value.shape, indices.shape):
+            return False
+
+        indices = self._as_int64_index(indices)
+        prepared = (axis, (indices.base,), 1, indices.shape)
+
+        if runtime.num_procs == 1:
+            return self._zipscatter(
+                value, axis, (indices,), self, check_bounds, prepared=prepared
+            )
+        if settings.use_nccl_scatter() and runtime.num_gpus > 1:
+            return self._nccl_zipscatter(
+                value, axis, (indices,), self, check_bounds, prepared=prepared
+            )
+        # Generic multi-rank (e.g. CPU) path is handled by the caller's
+        # fancy-index fallback (ZIP task + scatter).
+        return False
+
+    def _gather_along_axis(
+        self, indices: DeferredArray, axis: int, check_bounds: bool
+    ) -> DeferredArray | None:
+        """Fused ``take_along_axis`` gather without building broadcast
+        coordinate index arrays.
+
+        ``self`` is the source ``a``.  Returns the gather result thunk on
+        success, or ``None`` to let the caller fall back to the generic
+        fancy-index path.
+        """
+        if not self._along_axis_eligible(indices, axis):
+            return None
+
+        indices = self._as_int64_index(indices)
+        prepared = (axis, (indices.base,), 1, indices.shape)
+
+        if runtime.num_procs == 1:
+            return self._zipgather(
+                axis, (indices,), check_bounds, prepared=prepared
+            )
+        if settings.use_nccl_gather() and runtime.num_gpus > 1:
+            return self._nccl_zipgather(
+                axis, (indices,), check_bounds, prepared=prepared
+            )
+        return None
 
     def _advanced_indexing_using_take(
         self, mask_axis: int, mask_array: Any
-    ) -> tuple[bool, DeferredArray, DeferredArray, DeferredArray]:
+    ) -> DeferredArray:
         """Optimised path for a[indices, :, :] (or similar) using np.take."""
         # Call _take_using_take_task directly to avoid re-entering the
         # advanced-indexing shortcut and causing infinite recursion.
@@ -1394,8 +1671,7 @@ class DeferredArray:
             if indices._less(-lim).any() or indices._greater_equal(lim).any():
                 raise IndexError("invalid entry in indices array")
 
-        result = self._take_using_take_task(indices, mask_axis, mode="wrap")
-        return False, result, result, self
+        return self._take_using_take_task(indices, mask_axis, mode="wrap")
 
     def _can_skip_transformed_index_copy(
         self,
@@ -1444,28 +1720,59 @@ class DeferredArray:
             or can_use_nccl_scatter
         )
 
-    def _try_advanced_indexing_using_take(
-        self, key: Any
-    ) -> tuple[bool, DeferredArray, DeferredArray, DeferredArray] | None:
-        """
-        Try the ``np.take`` fast path for ``a[indices, :, :]`` / ``a[:, indices]``.
+    def _normalize_scalar_boolean_indices(
+        self, store: LogicalStore, key: tuple[Any, ...]
+    ) -> tuple[LogicalStore, tuple[Any, ...]]:
+        """Lower scalar booleans to indices over synthetic size-one axes.
 
-        Returns the same 4-tuple as ``_advanced_indexing_using_take`` if the
-        shortcut applies, otherwise ``None``.
+        Scalar booleans are advanced indices but consume no source axis.  By
+        promoting a synthetic axis and indexing it with ``[0]`` or ``[]``, the
+        existing General path gets NumPy's advanced-index broadcasting and
+        copy semantics.  ``None`` entries are promoted in the same pass so
+        every normalized key position maps to a physical store axis before
+        transpose discovery.
         """
-        computed_key: tuple[Any, ...]
-        if isinstance(key, DeferredArray):
-            computed_key = (key,)
-        else:
-            computed_key = key
-        assert isinstance(computed_key, tuple)
-        computed_key = self._unpack_ellipsis(computed_key, self.ndim)
-        can_use_take_path, mask_axis, mask_array = self._check_if_can_use_take(
-            computed_key
-        )
-        if not can_use_take_path:
-            return None
-        return self._advanced_indexing_using_take(mask_axis, mask_array)
+        if not _contains_scalar_boolean_index(key):
+            return store, key
+
+        axis = 0
+        normalized: list[Any] = []
+        for entry in key:
+            if entry is np.newaxis:
+                if axis > store.ndim:
+                    raise IndexError("too many indices for array")
+                store = store.promote(axis, 1)
+                normalized.append(slice(None))
+                axis += 1
+                continue
+
+            if _is_scalar_boolean_index(entry):
+                if axis > store.ndim:
+                    raise IndexError("too many indices for array")
+                store = store.promote(axis, 1)
+                if isinstance(entry, DeferredArray):
+                    bool_array = DeferredArray(base=entry.base.promote(0, 1))
+                    normalized.append(bool_array.nonzero()[0])
+                else:
+                    index = np.array(
+                        [0] if bool(entry) else [], dtype=np.int64
+                    )
+                    normalized.append(runtime.get_numpy_thunk(index))
+                axis += 1
+                continue
+
+            dtype = getattr(entry, "dtype", None)
+            width = (
+                getattr(entry, "ndim", 1)
+                if dtype is not None and np.dtype(dtype) == np.dtype(bool)
+                else 1
+            )
+            if axis + width > store.ndim:
+                raise IndexError("too many indices for array")
+            normalized.append(entry)
+            axis += width
+
+        return store, tuple(normalized)
 
     def _prepare_advanced_indexing_inputs(
         self, key: Any, is_set: bool, set_value: Any | None
@@ -1490,7 +1797,10 @@ class DeferredArray:
         else:
             computed_key = key
         assert isinstance(computed_key, tuple)
-        computed_key = self._unpack_ellipsis(computed_key, self.ndim)
+        computed_key = _expand_ellipsis(computed_key, self.ndim)
+        store, computed_key = self._normalize_scalar_boolean_indices(
+            store, computed_key
+        )
 
         # the index where the first index_array is passed to the [] operator
         start_index = -1
@@ -1513,7 +1823,7 @@ class DeferredArray:
                 transpose_needed = transpose_needed or ((dim - last_index) > 1)
                 if (
                     isinstance(k, DeferredArray)
-                    and k.dtype == bool
+                    and k.dtype == np.dtype(bool)
                     and k.ndim >= 2
                 ):
                     for i in range(dim, dim + k.ndim):
@@ -1543,16 +1853,24 @@ class DeferredArray:
         shift = 0
         for dim, k in enumerate(computed_key):
             if np.isscalar(k):
-                if k < 0:  # type: ignore [operator]
-                    k += store.shape[dim + shift]  # type: ignore [operator]
-                store = store.project(dim + shift, k)
+                if not isinstance(k, (bool, int, np.integer)):
+                    raise TypeError(
+                        "Unsupported entry type passed to advanced indexing operation"
+                    )
+                store = _project_scalar(store, dim + shift, k)  # type: ignore [arg-type]
                 shift -= 1
             elif k is np.newaxis:
                 store = store.promote(dim + shift, 1)
             elif isinstance(k, slice):
-                k, store = self._slice_store(k, store, dim + shift)
+                store = _slice_store(k, store, dim + shift)
             elif isinstance(k, DeferredArray):
-                if k.dtype == bool:
+                if k.dtype == np.dtype(bool):
+                    if dim + k.ndim + shift > store.ndim:
+                        raise ValueError(
+                            f"Boolean array has {k.ndim} dimensions but can't "
+                            f"index starting at position {dim + shift} in array "
+                            f"with {store.ndim} dimensions"
+                        )
                     for i in range(k.ndim):
                         if k.shape[i] != store.shape[dim + i + shift]:
                             raise ValueError(
@@ -1586,45 +1904,43 @@ class DeferredArray:
 
         return rhs, start_index, tuple_of_arrays, self
 
-    @staticmethod
-    def _unpack_ellipsis(key: tuple[Any, ...], ndim: int) -> tuple[Any, ...]:
-        num_ellipsis = sum(k is Ellipsis for k in key)
-        num_newaxes = sum(k is np.newaxis for k in key)
-
-        if num_ellipsis == 0:
-            return key
-        elif num_ellipsis > 1:
-            raise ValueError("Only a single ellipsis must be present")
-
-        free_dims = ndim - (len(key) - num_newaxes - num_ellipsis)
-        to_replace = (slice(None),) * free_dims
-        unpacked: tuple[Any, ...] = ()
-        for k in key:
-            if k is Ellipsis:
-                unpacked += to_replace
-            else:
-                unpacked += (k,)
-        return unpacked
-
     def _get_view(self, key: tuple[Any, ...]) -> DeferredArray:
         # key is guaranteed to be a tuple by ndarray._convert_key() before reaching _get_view()
-        key = self._unpack_ellipsis(key, self.ndim)
+        key = _expand_ellipsis(key, self.ndim)
         store = self.base
         shift = 0
         for dim, k in enumerate(key):
             if k is np.newaxis:
                 store = store.promote(dim + shift, 1)
             elif isinstance(k, slice):
-                _, store = self._slice_store(k, store, dim + shift)
+                store = _slice_store(k, store, dim + shift)
             elif np.isscalar(k):
-                if k < 0:  # type: ignore [operator]
-                    k += store.shape[dim + shift]  # type: ignore [operator]
-                store = store.project(dim + shift, k)
+                store = _project_scalar(store, dim + shift, k)  # type: ignore [arg-type]
                 shift -= 1
             else:
                 assert False
 
         return DeferredArray(base=store)
+
+    def _broadcast_for_assignment(
+        self, shape: NdShape | Shape
+    ) -> LogicalStore:
+        """Broadcast an assignment RHS to the indexed selection shape.
+
+        NumPy assignment permits excess leading singleton dimensions on the
+        RHS.  This is deliberately narrower than ``broadcast_to`` semantics,
+        so keep the normalization local to assignment paths.
+        """
+        source = self
+        if source.ndim > len(shape):
+            excess = source.ndim - len(shape)
+            if any(extent != 1 for extent in source.shape[:excess]):
+                raise ValueError(
+                    "could not broadcast input array from shape "
+                    f"{source.shape} into shape {tuple(shape)}"
+                )
+            source = source.squeeze(tuple(range(excess)))
+        return source._broadcast(shape)
 
     def _broadcast(self, shape: NdShape | Shape) -> LogicalStore:
         result = self.base
@@ -1666,237 +1982,153 @@ class DeferredArray:
         thunk_copy.copy(self, deep=True)
         return thunk_copy
 
-    def get_item(self, key: IndexKey) -> DeferredArray:
-        # Check to see if this is advanced indexing or not
-        if is_advanced_indexing(key):
-            # Single boolean-array fast path returns the final result
-            # directly — no zip / gather needed.
-            boolean_result = self._try_single_boolean_array_index_get(key)
-            if boolean_result is not None:
-                return boolean_result[2]
+    # ----- Strategy lowering & per-path executors --------------------------
 
-            # ``np.take`` fast path for ``a[indices, :, :]`` / ``a[:, indices]``.
-            # ndim > 1 keeps the 1-D gather (a[indices]) on the gather path.
-            if self.ndim > 1:
-                take_result = self._try_advanced_indexing_using_take(key)
-                if take_result is not None:
-                    return take_result[2]
+    def _lower_to_strategy(
+        self,
+        key: IndexKey,
+        rhs: DeferredArray | None = None,
+        original_rhs_ndim: int | None = None,
+    ) -> Strategy:
+        """Lower an indexing key into a ``Strategy`` instance.
 
-            # General advanced-indexing path: derive the raw index arrays
-            # once so we can choose between the fused single-GPU
-            # zipgather and the fallback zip + gather without redoing
-            # the work.
-            rhs, start_index, tuple_of_arrays, self = (
-                self._prepare_advanced_indexing_inputs(
-                    key, is_set=False, set_value=None
-                )
+        Performs the source-transformation prep inline so ``General`` carries
+        the post-transformation view + prepared index arrays.
+        """
+        if not is_advanced_indexing(key):
+            return Basic(array=self, key=cast(tuple[Any, ...], key))
+
+        if rhs is not None:
+            rhs_ndim = (
+                rhs.ndim if original_rhs_ndim is None else original_rhs_ndim
             )
-            check_bounds = settings.bounds_check_enabled("indexing")
+            # Used in two places below: bool-strategy override and 0-D rhs promotion.
+            zipscatter_eligible = runtime.num_procs == 1 and self.base.ndim > 0
 
-            fused_result = rhs._zipgather(
-                start_index, tuple_of_arrays, check_bounds=check_bounds
-            )
-            if fused_result is not None:
-                return fused_result
-
-            index_array = rhs._zip_indices(
-                start_index, tuple_of_arrays, check_bounds=check_bounds
-            )
-
-            if rhs.base.has_scalar_storage:
-                rhs = rhs._convert_future_to_regionfield()
-            result: DeferredArray
-            if index_array.base.has_scalar_storage:
-                index_array = index_array._convert_future_to_regionfield()
-                result_store = legate_runtime.create_store(
-                    self.base.type,
-                    shape=index_array.shape,
-                    optimize_scalar=False,
-                )
-                result = DeferredArray(base=result_store)
-            else:
-                # The gather output is isomorphic to the index array — same
-                # shape, just a different element type.  Pass the Legate
-                # Shape directly; reading its extents (which would block)
-                # is deferred until Legate actually needs them.
-                result_store = legate_runtime.create_store(
-                    self.base.type, shape=index_array.base.shape
-                )
-                result = DeferredArray(base=result_store)
-
-            self._perform_gather(result.base, rhs.base, index_array.base)
-
-        else:
-            # Not advanced indexing - key is a tuple (converted by ndarray._convert_key)
-            result = self._get_view(cast(tuple[Any, ...], key))
-
-            if ... not in key and result.shape == ():  # type: ignore[operator]
-                input = result
-                result = runtime.create_deferred_thunk((), self.base.type)
-
-                task = legate_runtime.create_auto_task(
-                    self.library, CuPyNumericOpCode.READ
-                )
-                task.add_input(input.base)
-                task.add_output(result.base)
-
-                task.execute()
-
-        return result
-
-    def set_item(self, key: IndexKey, value: Any) -> None:
-        assert self.dtype == value.dtype
-
-        # Check to see if this is advanced indexing or not
-        if is_advanced_indexing(key):
-            # copy if a self-copy might overlap
-            value = value._copy_if_overlapping(self)
-
-            # Prefer fused zipscatter on single-GPU; bool + scalar value
-            # is routed through the bool shortcut → putmask instead.
-            zipscatter_eligible = (
-                runtime.num_procs == 1
-                and self.base.ndim > 0
-                and not (
-                    isinstance(key, DeferredArray)
-                    and key.dtype == bool
-                    and value.size == 1
-                )
-            )
-
-            if zipscatter_eligible:
-                # Lift 0-D to 1-D for the prep only, so it returns the
-                # transformed view rather than a copy.  The fallback below
-                # keeps the original 0-D value, which broadcasts cleanly
-                # against an empty index_array.shape.
-                prep_value = (
-                    DeferredArray(base=value.base.promote(0, 1))
-                    if value.base.ndim == 0
-                    else value
-                )
-
-                rhs, start_index, tuple_of_arrays, self = (
-                    self._prepare_advanced_indexing_inputs(
-                        key, is_set=True, set_value=prep_value
-                    )
-                )
-                check_bounds = settings.bounds_check_enabled("indexing")
-
-                if rhs._zipscatter(
-                    prep_value,
-                    start_index,
-                    tuple_of_arrays,
-                    self,
-                    check_bounds,
+            # _prepare_boolean_array_indexing returns None for non-boolean keys
+            # (integer arrays, mixed tuples, etc.).
+            bool_strategy = self._prepare_boolean_array_indexing(key)
+            if bool_strategy is not None:
+                is_scalar_bool = bool_strategy.bool_key.ndim == 0
+                if (
+                    bool_strategy.bool_key.shape
+                    == bool_strategy.transformed_array.shape
+                    and rhs_ndim > 1
                 ):
-                    return
-
-                # zipscatter declined.  Reuse the prepared inputs to
-                # build the index array for the fallback.
-                index_array = rhs._zip_indices(
-                    start_index, tuple_of_arrays, check_bounds=check_bounds
-                )
-                lhs = rhs
-                copy_needed = True
-            else:
-                # Multi-GPU or bool+scalar: try the bool single-array
-                # shortcut (putmask or bool-task → scatter); otherwise
-                # prep + zip_indices for general advanced indexing.
-                boolean_result = self._try_single_boolean_array_index_set(
-                    key, value
-                )
-                if boolean_result is not None:
-                    copy_needed, lhs, index_array, self = boolean_result
-                else:
-                    rhs, start_index, tuple_of_arrays, self = (
-                        self._prepare_advanced_indexing_inputs(
-                            key, is_set=True, set_value=value
-                        )
+                    raise TypeError(
+                        "NumPy boolean array indexing assignment requires a "
+                        "0 or 1-dimensional input, input has "
+                        f"{rhs_ndim} dimensions"
                     )
-                    index_array = rhs._zip_indices(
-                        start_index,
-                        tuple_of_arrays,
-                        check_bounds=settings.bounds_check_enabled("indexing"),
-                    )
-                    lhs = rhs
-                    copy_needed = True
+                # Boolean mask SET: use BoolMask in all cases except
+                # single-GPU non-scalar rhs, where General's fused zipscatter
+                # is faster. Scalar booleans always use General because they
+                # index a synthetic axis and increase the output rank.
+                if not is_scalar_bool and not (
+                    zipscatter_eligible and rhs.size > 1
+                ):
+                    return bool_strategy
 
-            if not copy_needed:
-                return
+            # General path: integer-array keys, and boolean mask on single-GPU
+            # with non-scalar rhs where the fused zipscatter is preferred.
+            # On single-GPU, promote a 0-D rhs to 1-D so that
+            # _can_skip_transformed_index_copy can clear set_value.ndim > 0
+            # and avoid materialising an unnecessary copy of the store.
+            # On multi-GPU that optimisation is gated on num_procs == 1
+            # anyway, so the promotion would have no effect.
+            prep_value = (
+                DeferredArray(base=rhs.base.promote(0, 1))
+                if zipscatter_eligible and rhs.base.ndim == 0
+                else rhs
+            )
+            array, start_index, index_arrays, original = (
+                self._prepare_advanced_indexing_inputs(
+                    key, is_set=True, set_value=prep_value
+                )
+            )
+            return General(
+                array=array,
+                original=original,
+                index_arrays=index_arrays,
+                start_index=start_index,
+            )
 
-            if value.shape != index_array.shape:
-                value_tmp = value._broadcast(index_array.base.shape)
-                value_tmp = value._copy_store(value_tmp)
-                value_store = value_tmp.base
-            else:
-                if value.base.transformed:
-                    value = value._copy_store(value.base)
-                value_store = value.base
+        # GET path — SET always returns inside the ``rhs is not None`` block
+        # above, so IntArraySingleAxis (which has no execute_set) is unreachable
+        # from the SET side.
+        assert rhs is None, (
+            "IntArraySingleAxis has no execute_set; "
+            "SET must return before this point"
+        )
+        # Boolean mask GET routing:
+        #  - Full-cover mask (bare a[mask] / a[mask2d], no trailing co-keys):
+        #    ADVANCED_INDEXING alone gives the result, no gather -> BoolMask on
+        #    every tier (the path bare forms used on main).
+        #  - Residual-gather mask (a[mask, :], a[:, mask], a[..., mask]): needs
+        #    a gather -> BoolMask on multi-proc, but on a single proc General's
+        #    fused zipgather is faster, so fall through (see the PR body).
+        bool_strategy = self._prepare_boolean_array_indexing(key)
+        if bool_strategy is not None:
+            is_scalar_bool = bool_strategy.bool_key.ndim == 0
+            if not is_scalar_bool:
+                full_cover = (
+                    bool_strategy.transpose_index == 0
+                    and bool_strategy.bool_key.ndim == self.ndim
+                )
+                if full_cover or runtime.num_procs != 1:
+                    return bool_strategy
 
-            # the case when value is a scalar and indices array contains
-            # a single value
-            # TODO this logic should be removed when copy accepts Futures
-            if value_store.has_scalar_storage:
-                value_tmp = DeferredArray(base=value_store)
-                value_tmp2 = value_tmp._convert_future_to_regionfield()
-                value_store = value_tmp2.base
-
-            if index_array.base.has_scalar_storage:
-                index_array = index_array._convert_future_to_regionfield()
-            if lhs.base.has_scalar_storage:
-                lhs = lhs._convert_future_to_regionfield()
-            nccl_scatter = settings.use_nccl_scatter() and runtime.num_gpus > 1
-            if lhs.base.transformed and not nccl_scatter:
-                lhs = lhs._copy_store(lhs.base)
-            if lhs.base.has_scalar_storage:
-                lhs = lhs._convert_future_to_regionfield()
-
-            if index_array.size != 0:
-                self._perform_scatter(lhs.base, value_store, index_array.base)
-
-            # TODO this copy will be removed when affine copies are
-            # supported in Legion/Realm
-            if lhs is not self:
-                self.copy(lhs, deep=True)
-
+        # ``np.take`` fast path for ``a[indices, :, :]`` / ``a[:, indices]``.
+        # The ndim > 1 condition keeps the plain 1-D gather (``a[indices]``)
+        # on the gather path.  A 1-D array with newaxis
+        # (``a[indices, np.newaxis]``) has len(computed_key) > ndim and
+        # must be allowed through so the promote logic in _can_use_take
+        # can handle it.
+        computed_key: tuple[Any, ...]
+        if isinstance(key, DeferredArray):
+            computed_key = (key,)
         else:
-            # Not advanced indexing - key is a tuple (converted by ndarray._convert_key)
-            view = self._get_view(cast(tuple[Any, ...], key))
-
-            if view.size == 0:
-                return
-
-            if view.shape == ():
-                # We're just writing a single value
-                assert value.size == 1
-
-                task = legate_runtime.create_auto_task(
-                    self.library, CuPyNumericOpCode.WRITE
+            computed_key = _expand_ellipsis(
+                cast(tuple[Any, ...], key), self.ndim
+            )
+        if self.ndim > 1 or len(computed_key) > self.ndim:
+            can_use_take, mask_axis, mask_array, projected, promote_dims = (
+                self._can_use_take(computed_key)
+            )
+            if can_use_take:
+                assert mask_array is not None
+                return IntArraySingleAxis(
+                    array=projected,
+                    indices=mask_array,
+                    axis=mask_axis,
+                    promote_dims=tuple(promote_dims),
                 )
-                # Since we pass the view with write discard privilege,
-                # we should make sure that the mapper either creates a fresh
-                # instance just for this one-element view or picks one of the
-                # existing valid instances for the parent.
-                task.add_output(view.base)
-                task.add_input(value.base)
-                task.execute()
-            else:
-                # In Python, any inplace update of form arr[key] op= value
-                # goes through three steps: 1) __getitem__ fetching the object
-                # for the key, 2) __iop__ for the update, and 3) __setitem__
-                # to set the result back. In cuPyNumeric, the object we
-                # return in step (1) is actually a subview to the array arr
-                # through which we make updates in place, so after step (2) is
-                # done, the effect of inplace update is already reflected
-                # to the arr. Therefore, we skip the copy to avoid redundant
-                # copies if we know that we hit such a scenario.
-                # NOTE: Neither Store nor Storage have an __eq__, so we can
-                # only check that the underlying RegionField/Future corresponds
-                # to the same Legion handle.
-                if view.base.equal_storage(value.base):
-                    return
 
-                view.copy(value, deep=False)
+        array, start_index, index_arrays, original = (
+            self._prepare_advanced_indexing_inputs(
+                key, is_set=False, set_value=None
+            )
+        )
+        return General(
+            array=array,
+            original=original,
+            index_arrays=index_arrays,
+            start_index=start_index,
+        )
+
+    def get_item(self, key: IndexKey) -> DeferredArray:
+        return self._lower_to_strategy(key).execute_get()
+
+    def set_item(
+        self, key: IndexKey, value: Any, original_rhs_ndim: int | None = None
+    ) -> None:
+        assert self.dtype == value.dtype
+        # copy if a self-copy might overlap
+        if is_advanced_indexing(key):
+            value = value._copy_if_overlapping(self)
+        self._lower_to_strategy(
+            key, rhs=value, original_rhs_ndim=original_rhs_ndim
+        ).execute_set(value)
 
     def broadcast_to(self, shape: NdShape) -> DeferredArray:
         return DeferredArray(base=self._broadcast(shape))
@@ -2321,8 +2553,15 @@ class DeferredArray:
                 "GPU execution is required for FFT operations."
             )
         else:
+            from ..fft._bluestein import warn_if_bluestein_fft
+
             input = rhs.base
             output = lhs.base
+
+            bluestein_axes = warn_if_bluestein_fft(axes, input, output)
+            bluestein_mask = 0
+            for ax in bluestein_axes:
+                bluestein_mask |= 1 << int(ax)
 
             task = legate_runtime.create_auto_task(
                 self.library, CuPyNumericOpCode.FFT
@@ -2338,6 +2577,8 @@ class DeferredArray:
                 or tuple(axes) != tuple(sorted(axes)),
                 ty.bool_,
             )
+
+            task.add_scalar_arg(bluestein_mask, ty.int32)
             for ax in axes:
                 task.add_scalar_arg(ax, ty.int64)
 
@@ -3215,7 +3456,7 @@ class DeferredArray:
         if indirect.base.has_scalar_storage:
             indirect = indirect._convert_future_to_regionfield()
 
-        self._perform_scatter(self_tmp.base, values.base, indirect.base)
+        self._dispatch_scatter(self_tmp.base, values.base, indirect.base)
 
         if self_tmp is not self:
             self.copy(self_tmp, deep=True)
@@ -3332,6 +3573,27 @@ class DeferredArray:
         p_rhs = task.add_input(rhs_store)
         task.add_scalar_arg(lower, ty.bool_)
         task.add_scalar_arg(k, ty.int32)
+
+        task.add_constraint(align(p_lhs, p_rhs))
+
+        task.execute()
+
+    def vander(self, rhs: DeferredArray, N: int, increasing: bool) -> None:
+        lhs = self.base
+        assert lhs.ndim == 2
+        # Promote the 1-D input vector (M,) to (M, N) with a broadcast column
+        # axis so that element (i, j) reads back x[i]. This lets Legate
+        # auto-partition the (M, N) output and align the input against it.
+        rhs_store = rhs.base.promote(1, N)
+
+        task = legate_runtime.create_auto_task(
+            self.library, CuPyNumericOpCode.VANDER
+        )
+
+        p_lhs = task.add_output(lhs)
+        p_rhs = task.add_input(rhs_store)
+        task.add_scalar_arg(increasing, ty.bool_)
+        task.add_scalar_arg(N, ty.int64)
 
         task.add_constraint(align(p_lhs, p_rhs))
 
@@ -5290,7 +5552,9 @@ class DeferredArray:
         task.add_scalar_arg(False, ty.bool_)  # check bounds
         task.execute()
 
-        self._perform_gather(self.base, src.base, indirect.base)
+        # _wrap manages its own destination (self.base) and pre-converts
+        # the source, so use the Layer-C dispatch directly.
+        self._dispatch_gather(self.base, src.base, indirect.base)
 
     # Perform a histogram operation on the array
     def histogram(
@@ -5374,13 +5638,18 @@ class DeferredArray:
             self.base, low_offsets, high_offsets, False
         )
 
-    def ndimage_fourier_gaussian(
-        self, src: DeferredArray, sigmas: Sequence[float], n: int, axis: int
+    def ndimage_fourier_filter(
+        self,
+        src: DeferredArray,
+        sigmas: Sequence[float],
+        n: int,
+        axis: int,
+        filter_id: int,
     ) -> None:
         src = src._copy_if_partially_overlapping(self)
 
         task = legate_runtime.create_auto_task(
-            self.library, CuPyNumericOpCode.NDIMAGE_FOURIER_GAUSSIAN
+            self.library, CuPyNumericOpCode.NDIMAGE_FOURIER_FILTER
         )
 
         p_out = task.add_output(self.base)
@@ -5388,6 +5657,7 @@ class DeferredArray:
 
         task.add_scalar_arg(n, ty.int64)
         task.add_scalar_arg(axis, ty.int32)
+        task.add_scalar_arg(filter_id, ty.int32)
         task.add_scalar_arg(tuple(src.shape), (ty.int64,))
         task.add_scalar_arg(tuple(sigmas), (ty.float64,))
 

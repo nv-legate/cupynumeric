@@ -34,7 +34,13 @@ from .._array_api import (
     _SUPPORTED_DEVICE,
     _check_device,
 )
-from .._utils.array import max_identity, min_identity, to_core_type
+from .._utils.array import (
+    _contains_scalar_boolean_index,
+    _is_scalar_boolean_index,
+    max_identity,
+    min_identity,
+    to_core_type,
+)
 from .._utils.linalg import dot_modes
 from ..config import (
     FFTDirection,
@@ -654,7 +660,7 @@ class ndarray:
         See Also
         --------
         shape : Equivalent getter function.
-        reshape : Function forsetting ``shape``.
+        reshape : Function for setting ``shape``.
         ndarray.reshape : Method for setting ``shape``.
 
         """
@@ -1003,6 +1009,9 @@ class ndarray:
                 operator.index(key.stop) if key.stop is not None else None,
                 operator.index(key.step) if key.step is not None else None,
             )
+        if _is_scalar_boolean_index(key):
+            key = convert_to_cupynumeric_ndarray(key)
+            return key._thunk
         if (
             key is np.newaxis
             or key is Ellipsis
@@ -1725,7 +1734,12 @@ class ndarray:
             temp._thunk.convert(value._thunk)
             value = temp
 
-        if len(value.shape) > len(self.shape):
+        original_value_ndim = value.ndim
+        key = self._convert_key(key)
+
+        if not _contains_scalar_boolean_index(key) and len(value.shape) > len(
+            self.shape
+        ):
             N = len(value.shape) - len(self.shape)
             first = value.shape[:N]
             if builtin_prod(first) == 1:
@@ -1736,8 +1750,9 @@ class ndarray:
                     f"{value.shape} into shape {self.shape}"
                 )
 
-        key = self._convert_key(key)
-        self._thunk.set_item(key, value._thunk)
+        self._thunk.set_item(
+            key, value._thunk, original_rhs_ndim=original_value_ndim
+        )
 
     def __setstate__(self, state: Any) -> None:
         """a.__setstate__(state, /)
@@ -1966,7 +1981,7 @@ class ndarray:
         subok: bool = True,
         copy: bool = False,
     ) -> ndarray:
-        """a.astype(dtype, order='C', casting='unsafe', subok=True, copy=True)
+        """a.astype(dtype, order='C', casting='unsafe', subok=True, copy=False)
 
         Copy of the array, cast to a specified type.
 
@@ -1981,7 +1996,7 @@ class ndarray:
             means 'F' order if all the arrays are Fortran contiguous,
             'C' order otherwise, and 'K' means as close to the
             order the array elements appear in memory as possible.
-            Default is 'K'.
+            Default is 'C'.
 
         casting : ``{'no', 'equiv', 'safe', 'same_kind', 'unsafe'}``, optional
             Controls what kind of data casting may occur. Defaults to 'unsafe'
@@ -2000,7 +2015,7 @@ class ndarray:
             array.
 
         copy : bool, optional
-            By default, astype does not returns a newly allocated array. If
+            By default, astype does not return a newly allocated array. If
             this is set to True, a copy is made and returned, instead of the
             input array.
 
@@ -3633,7 +3648,7 @@ class ndarray:
         These Boolean-valued flags affect how numpy interprets the memory
         area used by `a` (see Notes below). The ALIGNED flag can only
         be set to True if the data is actually aligned according to the type.
-        The WRITEBACKIFCOPY and flag can never be set
+        The WRITEBACKIFCOPY flag can never be set
         to True. The flag WRITEABLE can only be set to True if the array owns
         its own memory, or the ultimate owner of the memory exposes a
         writeable buffer interface, or is a string. (The exception for string
@@ -3652,7 +3667,7 @@ class ndarray:
         -----
         Array flags provide information about how the memory area used
         for the array is to be interpreted. There are 7 Boolean flags
-        in use, only four of which can be changed by the user:
+        in use, only three of which can be changed by the user:
         WRITEBACKIFCOPY, WRITEABLE, and ALIGNED.
 
         WRITEABLE (W) the data area can be written to;

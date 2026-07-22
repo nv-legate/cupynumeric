@@ -18,28 +18,19 @@
 
 #include "cupynumeric/cupynumeric_task.h"
 
-#include <cstdint>
-#include <vector>
-
 namespace cupynumeric {
 
-struct NdimageFourierGaussianParams {
-  int64_t n{-1};
-  int32_t axis{-1};
-  int64_t extents[LEGATE_MAX_DIM]{};
-  double sigmas[LEGATE_MAX_DIM]{};
+struct VanderArgs {
+  bool increasing;
+  int64_t N;
+  legate::PhysicalStore output;
+  legate::PhysicalStore input;
 };
 
-struct NdimageFourierGaussianArgs {
-  legate::PhysicalStore output{nullptr};
-  legate::PhysicalStore input{nullptr};
-  NdimageFourierGaussianParams params;
-};
-
-class NdimageFourierGaussianTask : public CuPyNumericTask<NdimageFourierGaussianTask> {
+class VanderTask : public CuPyNumericTask<VanderTask> {
  public:
   static inline const auto TASK_CONFIG =
-    legate::TaskConfig{legate::LocalTaskID{CUPYNUMERIC_NDIMAGE_FOURIER_GAUSSIAN}};
+    legate::TaskConfig{legate::LocalTaskID{CUPYNUMERIC_VANDER}};
 
  public:
   static void cpu_variant(legate::TaskContext context);

@@ -64,10 +64,16 @@
 //
 //   Each round runs:
 //     1) linearize_offsets_kernel — convert this round's chunk
-//        of NDPoint<DIM> requests (per peer) into uint64 flat offsets,
-//        written into round_send_offsets at strided peer slots.
-//     2) ncclGroupStart/End — pairwise send/recv of the offsets,
-//        requester → owner. Result lands in round_recv_offsets.
+//        of NDPoint<DIM> requests (per peer) into flat offsets,
+//        written into round_send_offsets at strided peer slots. The offset
+//        element type (OffsetT) is uint32 when every rank's partition volume
+//        fits in 32 bits (so the max offset fits in uint32), else uint64.
+//        The choice is derived identically on all ranks from the AllGathered
+//        partition rects (see compute_max_partition_volume), so no extra
+//        coordination traffic is needed.
+//     2) ncclGroupStart/End — pairwise send/recv of the offsets (ncclUint32
+//        or ncclUint64 to match OffsetT), requester → owner. Result lands in
+//        round_recv_offsets.
 //     3) pack_data_by_offset_kernel — read source data into
 //        send_staging.
 //     4) ncclGroupStart/End — pairwise send/recv of the data, in the
@@ -84,6 +90,8 @@
 //            output at the offsets it just received in step 2.
 
 #include "cupynumeric/cuda_help.h"
+#include "cupynumeric/index/zip.h"
+#include "cupynumeric/index/zip_common.inl"
 #include "cupynumeric/pitches.h"
 #include "cupynumeric/utilities/thrust_util.h"
 
@@ -94,6 +102,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
+#include <limits>
 #include <numeric>
 #include <type_traits>
 #include <vector>
@@ -159,6 +168,122 @@ struct DensePointLoader {
   __device__ legate::NDPoint<DIM_input> operator()(size_t flat_idx) const { return ptr[flat_idx]; }
 };
 
+// Fused-ZIP point loaders: build a NDPoint<N> on the fly from N per-dim int64
+// index arrays, matching what the ZIP task would have materialized. N is the
+// source ndim; narrays may be less than N for partial advanced indexing
+// (broadcast / passthrough dims fall back to the iteration point p).
+//
+// The same build_source_point helper backs the dense and sparse paths so
+// gather, scatter, and the single-GPU zipgather/zipscatter kernels agree on
+// the NDPoint<N> they would have written.
+template <int DIM_output, int N>
+struct ZippedAccessorPointLoader {
+  Buffer<AccessorRO<int64_t, DIM_output>, 1> index_accs;
+  Pitches<DIM_output - 1> pitches;
+  legate::NDPoint<DIM_output> lo;
+  int64_t narrays;
+  int64_t key_dim;
+  int64_t start_index;
+  legate::NDPoint<N> shape;
+
+  __device__ legate::NDPoint<N> operator()(size_t flat_idx) const
+  {
+    const auto p = pitches.unflatten(flat_idx, lo);
+    return build_source_point<DIM_output, N>(
+      p,
+      SparseIndexLoader<DIM_output, Buffer<AccessorRO<int64_t, DIM_output>, 1>>{index_accs},
+      flat_idx,
+      narrays,
+      key_dim,
+      start_index,
+      shape,
+      ComputeIdxCudaFn{});
+  }
+};
+
+template <int DIM_output, int N>
+struct ZippedDensePointLoader {
+  Buffer<const int64_t*, 1> index_ptrs;
+  Pitches<DIM_output - 1> pitches;
+  legate::NDPoint<DIM_output> lo;
+  int64_t narrays;
+  int64_t key_dim;
+  int64_t start_index;
+  legate::NDPoint<N> shape;
+
+  __device__ legate::NDPoint<N> operator()(size_t flat_idx) const
+  {
+    legate::NDPoint<DIM_output> p{};
+    if (narrays != N) {
+      p = pitches.unflatten(flat_idx, lo);
+    }
+    return build_source_point<DIM_output, N>(
+      p,
+      DenseIndexLoader<DIM_output, Buffer<const int64_t*, 1>>{index_ptrs},
+      flat_idx,
+      narrays,
+      key_dim,
+      start_index,
+      shape,
+      ComputeIdxCudaFn{});
+  }
+};
+
+// Index loader providers select between the materialized-NDPoint<N>-store
+// path (`PointIndexLoaderProvider`) and the fused per-dim int64 array
+// path (`FusedIndexLoaderProvider`). The helpers downstream
+// (`classify_index_points`, `linearize_and_exchange_offsets`, ...) are
+// templated on the provider, so both paths share the same kernels — they
+// only differ in how a flat output index is turned into a source NDPoint<N>.
+//
+// Each provider exposes:
+//   - `is_dense()`                       — whether the dense loader is usable
+//   - `make_dense_loader()`              — a functor: flat_idx -> NDPoint<N>
+//   - `make_sparse_loader()`             — a functor: flat_idx -> NDPoint<N>
+template <int DIM_input, int DIM_output>
+struct PointIndexLoaderProvider {
+  const StoreView<AccessMode::Read, legate::NDPoint<DIM_input>, DIM_output>* index;
+
+  [[nodiscard]] bool is_dense() const { return index->is_dense(); }
+
+  [[nodiscard]] DensePointLoader<DIM_input> make_dense_loader() const
+  {
+    return DensePointLoader<DIM_input>{index->dense_ptr};
+  }
+
+  [[nodiscard]] AccessorPointLoader<DIM_input, DIM_output> make_sparse_loader() const
+  {
+    return AccessorPointLoader<DIM_input, DIM_output>{index->acc, index->pitches, index->lo};
+  }
+};
+
+template <int DIM_input, int DIM_output>
+struct FusedIndexLoaderProvider {
+  Buffer<AccessorRO<int64_t, DIM_output>, 1> index_accs;
+  Buffer<const int64_t*, 1> index_ptrs;
+  bool dense;
+  Pitches<DIM_output - 1> pitches;
+  legate::NDPoint<DIM_output> lo;
+  int64_t narrays;
+  int64_t key_dim;
+  int64_t start_index;
+  legate::NDPoint<DIM_input> shape;
+
+  [[nodiscard]] bool is_dense() const { return dense; }
+
+  [[nodiscard]] ZippedDensePointLoader<DIM_output, DIM_input> make_dense_loader() const
+  {
+    return ZippedDensePointLoader<DIM_output, DIM_input>{
+      index_ptrs, pitches, lo, narrays, key_dim, start_index, shape};
+  }
+
+  [[nodiscard]] ZippedAccessorPointLoader<DIM_output, DIM_input> make_sparse_loader() const
+  {
+    return ZippedAccessorPointLoader<DIM_output, DIM_input>{
+      index_accs, pitches, lo, narrays, key_dim, start_index, shape};
+  }
+};
+
 // Stores the rect's low corner and pre-computed pitches for the linearization.
 // Only `lo` is needed at linearization time; `hi` is used on the host side to
 // compute the pitches and is then thrown away. Pitches<DIM-1> holds the
@@ -180,14 +305,13 @@ template <int DIM_input>
 [[nodiscard]] Buffer<LinearizedRectInfo<DIM_input>> build_linearized_rect_infos(
   const Buffer<int8_t>& source_rects, size_t num_ranks, cudaStream_t stream)
 {
-  std::vector<legate::NDRect<DIM_input>> h_rects(num_ranks);
   std::vector<LinearizedRectInfo<DIM_input>> h_rect_infos(num_ranks);
-  const size_t rect_bytes = num_ranks * sizeof(legate::NDRect<DIM_input>);
   const size_t info_bytes = num_ranks * sizeof(LinearizedRectInfo<DIM_input>);
 
-  CUPYNUMERIC_CHECK_CUDA(cudaMemcpyAsync(
-    h_rects.data(), source_rects.ptr(0), rect_bytes, cudaMemcpyDeviceToHost, stream));
-  CUPYNUMERIC_CHECK_CUDA(cudaStreamSynchronize(stream));
+  // `source_rects` is Z_COPY memory (pinned host, mapped to the GPU) and the
+  // producing AllGather already synchronized the stream, so it is directly
+  // host-readable here without a D2H copy.
+  const auto* h_rects = reinterpret_cast<const legate::NDRect<DIM_input>*>(source_rects.ptr(0));
 
   for (size_t idx = 0; idx < num_ranks; ++idx) {
     h_rect_infos[idx].lo = h_rects[idx].lo;
@@ -201,6 +325,45 @@ template <int DIM_input>
     d_rect_infos.ptr(0), h_rect_infos.data(), info_bytes, cudaMemcpyHostToDevice, stream));
 
   return d_rect_infos;
+}
+
+// Whether the Step-3 offsets can be exchanged as uint32 instead of uint64.
+// Offsets are flat positions inside the owning rank's partition rect, so the
+// max offset any rank ever sends is `max_partition_volume - 1`; they fit in
+// uint32 iff that value is <= UINT32_MAX. Every rank sees the same AllGathered
+// `source_rects`, so this decision is identical on all ranks and needs no
+// extra coordination.
+template <int DIM_partition>
+[[nodiscard]] bool partition_offsets_fit_uint32(const Buffer<int8_t>& source_rects,
+                                                size_t num_ranks)
+{
+  // `source_rects` is Z_COPY memory (pinned host, mapped to the GPU) and the
+  // producing AllGather already synchronized the stream, so it is directly
+  // host-readable here without a D2H copy.
+  const auto* rects = reinterpret_cast<const legate::NDRect<DIM_partition>*>(source_rects.ptr(0));
+
+  const uint64_t max_volume = std::transform_reduce(
+    rects,
+    rects + num_ranks,
+    uint64_t{0},
+    [](uint64_t a, uint64_t b) { return std::max(a, b); },
+    [](const legate::NDRect<DIM_partition>& r) { return static_cast<uint64_t>(r.volume()); });
+  return max_volume == 0 ||
+         max_volume - 1 <= static_cast<uint64_t>(std::numeric_limits<uint32_t>::max());
+}
+
+// Maps the C++ offset element type used for the Step-3 exchange to the
+// matching NCCL datatype. Only uint32_t / uint64_t are instantiated.
+template <typename OffsetT>
+[[nodiscard]] constexpr ncclDataType_t nccl_offset_type()
+{
+  static_assert(std::is_same_v<OffsetT, uint32_t> || std::is_same_v<OffsetT, uint64_t>,
+                "all2all offset exchange only supports uint32_t or uint64_t");
+  if constexpr (std::is_same_v<OffsetT, uint32_t>) {
+    return ncclUint32;
+  } else {
+    return ncclUint64;
+  }
 }
 
 inline void compute_histogram(const int* samples,
@@ -388,17 +551,16 @@ __global__ void assign_target_ranks_kernel(PointLoader loader,
   }
 }
 
-template <int DIM_input, int DIM_output>
-void classify_index_points(
-  const StoreView<AccessMode::Read, legate::NDPoint<DIM_input>, DIM_output>& index,
-  size_t local_index_count,
-  int* target_ranks,
-  const void* source_rects,
-  int num_ranks,
-  cudaStream_t stream)
+template <int DIM_input, typename IndexLoaderProvider>
+void classify_index_points(const IndexLoaderProvider& index,
+                           size_t local_index_count,
+                           int* target_ranks,
+                           const void* source_rects,
+                           int num_ranks,
+                           cudaStream_t stream)
 {
-  using AccLoader = AccessorPointLoader<DIM_input, DIM_output>;
-  using DnsLoader = DensePointLoader<DIM_input>;
+  using DnsLoader = decltype(std::declval<IndexLoaderProvider>().make_dense_loader());
+  using AccLoader = decltype(std::declval<IndexLoaderProvider>().make_sparse_loader());
 
   const auto& properties = get_device_properties();
   const size_t blocks    = (local_index_count + THREADS_PER_BLOCK - 1) / THREADS_PER_BLOCK;
@@ -428,7 +590,7 @@ void classify_index_points(
 
   if (index.is_dense()) {
     assign_target_ranks_kernel<DnsLoader, DIM_input>
-      <<<blocks, THREADS_PER_BLOCK, smem_size, stream>>>(DnsLoader{index.dense_ptr},
+      <<<blocks, THREADS_PER_BLOCK, smem_size, stream>>>(index.make_dense_loader(),
                                                          local_index_count,
                                                          target_ranks,
                                                          source_rects_ptr,
@@ -436,13 +598,12 @@ void classify_index_points(
                                                          tile_size);
   } else {
     assign_target_ranks_kernel<AccLoader, DIM_input>
-      <<<blocks, THREADS_PER_BLOCK, smem_size, stream>>>(
-        AccLoader{index.acc, index.pitches, index.lo},
-        local_index_count,
-        target_ranks,
-        source_rects_ptr,
-        num_ranks,
-        tile_size);
+      <<<blocks, THREADS_PER_BLOCK, smem_size, stream>>>(index.make_sparse_loader(),
+                                                         local_index_count,
+                                                         target_ranks,
+                                                         source_rects_ptr,
+                                                         num_ranks,
+                                                         tile_size);
   }
 }
 
@@ -496,6 +657,60 @@ static __global__ void pack_indices_by_rank_warp(const int* target_ranks,
   packed_positions[send_offsets_per_rank[r] + j] = static_cast<uint64_t>(idx);
 }
 
+// Block-aggregated variant of the peer-major pack (same output layout as
+// pack_indices_by_rank_warp). Instead of one global atomicAdd per warp-group,
+// each block does the fine-grained ordering in shared memory and hits the
+// global `next_slot[r]` counters just once per (block, rank).
+//
+// The caller only launches this kernel when that fits in the device's per-block
+// shared memory. otherwise it falls back to pack_indices_by_rank_warp.
+static __global__ void pack_indices_by_rank_block(const int* target_ranks,
+                                                  size_t count,
+                                                  unsigned long long* next_slot,
+                                                  const unsigned long long* send_offsets_per_rank,
+                                                  int num_ranks,
+                                                  uint64_t* packed_positions)
+{
+  extern __shared__ unsigned char pack_smem[];
+  auto* s_base  = reinterpret_cast<unsigned long long*>(pack_smem);
+  auto* s_count = reinterpret_cast<int*>(s_base + num_ranks);
+
+  for (int rank = threadIdx.x; rank < num_ranks; rank += blockDim.x) {
+    s_count[rank] = 0;
+  }
+  __syncthreads();
+
+  const size_t idx = global_tid_1d();
+  const int rank   = (idx < count) ? target_ranks[idx] : -1;
+
+  // Each matched thread claims a 0-based slot within its (block, rank)
+  // group via a cheap shared-memory atomic. Order within a peer is arbitrary,
+  // matching the warp variant (downstream only needs per-peer contiguity).
+  int local_pos = -1;
+
+  if (rank >= 0) {
+    local_pos = atomicAdd(&s_count[rank], 1);
+  }
+  __syncthreads();
+
+  // Reserve this block's whole run for each rank with a single global
+  // atomicAdd, recording the returned base.
+  for (int r = threadIdx.x; r < num_ranks; r += blockDim.x) {
+    const int c = s_count[r];
+
+    s_base[r] = (c > 0) ? atomicAdd(&next_slot[r], static_cast<unsigned long long>(c)) : 0ULL;
+  }
+  __syncthreads();
+
+  // Scatter into the peer-major slot.
+  if (rank >= 0) {
+    const unsigned long long slot =
+      send_offsets_per_rank[rank] + s_base[rank] + static_cast<unsigned long long>(local_pos);
+
+    packed_positions[slot] = static_cast<uint64_t>(idx);
+  }
+}
+
 // Classify requests, exchange counts, build ShuffleDescriptor.
 //
 // Step 2a..2d only: classify each local index point's target rank,
@@ -504,10 +719,10 @@ static __global__ void pack_indices_by_rank_warp(const int* target_ranks,
 // `request_positions` is filled in a separate pass
 // (`pack_request_positions`) once `send_offsets_per_rank`
 // is known, so the warp pack can write directly into peer-major slots.
-template <int DIM_input, int DIM_output>
+template <int DIM_input, typename IndexLoaderProvider>
 [[nodiscard]] ShuffleDescriptor create_shuffle_information(
   TaskContext& context,
-  const StoreView<AccessMode::Read, legate::NDPoint<DIM_input>, DIM_output>& index,
+  const IndexLoaderProvider& index,
   size_t local_index_count,
   const void* source_rects,
   int* target_ranks,
@@ -530,7 +745,7 @@ template <int DIM_input, int DIM_output>
   // classify local index points by destination rank, then histogram
   // them into the Z_COPY-resident send_counts_per_rank.
   if (local_index_count > 0) {
-    classify_index_points<DIM_input, DIM_output>(
+    classify_index_points<DIM_input>(
       index, local_index_count, target_ranks, source_rects, num_ranks, stream);
 
     compute_histogram(target_ranks, local_index_count, send_counts_per_rank_ptr, num_ranks, stream);
@@ -583,9 +798,30 @@ inline void pack_request_positions(const int* target_ranks,
     cudaMemsetAsync(next_slot.ptr(0), 0, num_ranks * sizeof(unsigned long long), stream));
 
   const size_t blocks = (local_index_count + THREADS_PER_BLOCK - 1) / THREADS_PER_BLOCK;
+  const size_t pack_smem_bytes =
+    static_cast<size_t>(num_ranks) * (sizeof(unsigned long long) + sizeof(int));
 
-  pack_indices_by_rank_warp<<<blocks, THREADS_PER_BLOCK, 0, stream>>>(
-    target_ranks, local_index_count, next_slot.ptr(0), send_offsets_per_rank, request_positions);
+  const auto& properties = get_device_properties();
+  const size_t max_smem  = std::max(static_cast<size_t>(properties.sharedMemPerBlock),
+                                   static_cast<size_t>(properties.sharedMemPerBlockOptin));
+
+  if (pack_smem_bytes <= max_smem) {
+    if (pack_smem_bytes > static_cast<size_t>(properties.sharedMemPerBlock)) {
+      CUPYNUMERIC_CHECK_CUDA(cudaFuncSetAttribute((const void*)pack_indices_by_rank_block,
+                                                  cudaFuncAttributeMaxDynamicSharedMemorySize,
+                                                  properties.sharedMemPerBlockOptin));
+    }
+    pack_indices_by_rank_block<<<blocks, THREADS_PER_BLOCK, pack_smem_bytes, stream>>>(
+      target_ranks,
+      local_index_count,
+      next_slot.ptr(0),
+      send_offsets_per_rank,
+      num_ranks,
+      request_positions);
+  } else {
+    pack_indices_by_rank_warp<<<blocks, THREADS_PER_BLOCK, 0, stream>>>(
+      target_ranks, local_index_count, next_slot.ptr(0), send_offsets_per_rank, request_positions);
+  }
 }
 
 // ============================================================================
@@ -673,13 +909,13 @@ inline void gather_round_request_positions(const uint64_t* request_positions_pee
 // Thread `idx` reads `request_positions[idx]` directly; the binary search
 // over `round_send_prefix` recovers the peer only to pick `rect_infos[peer]`
 // for the NDPoint<DIM> -> flat-offset conversion.
-template <typename PointLoader, int DIM_input>
+template <typename PointLoader, int DIM_input, typename OffsetT>
 __global__ void linearize_offsets_kernel(PointLoader loader,
                                          const uint64_t* request_positions,
                                          const unsigned long long* round_send_prefix,
                                          int num_ranks,
                                          const LinearizedRectInfo<DIM_input>* rect_infos,
-                                         uint64_t* round_send_offsets,
+                                         OffsetT* round_send_offsets,
                                          size_t total_round_send)
 {
   const size_t idx = global_tid_1d();
@@ -693,33 +929,34 @@ __global__ void linearize_offsets_kernel(PointLoader loader,
   const legate::NDPoint<DIM_input> point         = loader(request_positions[idx]);
   const LinearizedRectInfo<DIM_input>& rect_info = rect_infos[peer];
 
-  round_send_offsets[idx] = rect_info.linearize(point);
+  // Safe narrowing: the caller only selects OffsetT == uint32_t when every
+  // partition volume was verified to fit in 32 bits.
+  round_send_offsets[idx] = static_cast<OffsetT>(rect_info.linearize(point));
 }
 
-template <int DIM_input, int DIM_index_outer>
-inline void linearize_and_exchange_offsets(
-  TaskContext& context,
-  const StoreView<AccessMode::Read, legate::NDPoint<DIM_input>, DIM_index_outer>& index,
-  const uint64_t* round_request_positions,
-  const unsigned long long* round_send_counts,
-  const unsigned long long* round_recv_counts,
-  const unsigned long long* round_send_prefix,
-  const unsigned long long* round_recv_prefix,
-  const LinearizedRectInfo<DIM_input>* rect_infos,
-  uint64_t* round_send_offsets,
-  uint64_t* round_recv_offsets,
-  unsigned long long total_round_send,
-  int num_ranks,
-  ncclComm_t* nccl_comm,
-  cudaStream_t stream)
+template <int DIM_input, typename OffsetT, typename IndexLoaderProvider>
+inline void linearize_and_exchange_offsets(TaskContext& context,
+                                           const IndexLoaderProvider& index,
+                                           const uint64_t* round_request_positions,
+                                           const unsigned long long* round_send_counts,
+                                           const unsigned long long* round_recv_counts,
+                                           const unsigned long long* round_send_prefix,
+                                           const unsigned long long* round_recv_prefix,
+                                           const LinearizedRectInfo<DIM_input>* rect_infos,
+                                           OffsetT* round_send_offsets,
+                                           OffsetT* round_recv_offsets,
+                                           unsigned long long total_round_send,
+                                           int num_ranks,
+                                           ncclComm_t* nccl_comm,
+                                           cudaStream_t stream)
 {
   if (total_round_send > 0) {
     const size_t blocks =
       (static_cast<size_t>(total_round_send) + THREADS_PER_BLOCK - 1) / THREADS_PER_BLOCK;
 
     if (index.is_dense()) {
-      const DensePointLoader<DIM_input> loader{index.dense_ptr};
-      linearize_offsets_kernel<decltype(loader), DIM_input>
+      const auto loader = index.make_dense_loader();
+      linearize_offsets_kernel<decltype(loader), DIM_input, OffsetT>
         <<<blocks, THREADS_PER_BLOCK, 0, stream>>>(loader,
                                                    round_request_positions,
                                                    round_send_prefix,
@@ -728,9 +965,8 @@ inline void linearize_and_exchange_offsets(
                                                    round_send_offsets,
                                                    static_cast<size_t>(total_round_send));
     } else {
-      const AccessorPointLoader<DIM_input, DIM_index_outer> loader{
-        index.acc, index.pitches, index.lo};
-      linearize_offsets_kernel<decltype(loader), DIM_input>
+      const auto loader = index.make_sparse_loader();
+      linearize_offsets_kernel<decltype(loader), DIM_input, OffsetT>
         <<<blocks, THREADS_PER_BLOCK, 0, stream>>>(loader,
                                                    round_request_positions,
                                                    round_send_prefix,
@@ -741,18 +977,28 @@ inline void linearize_and_exchange_offsets(
     }
   }
 
+  const ncclDataType_t offset_dtype = nccl_offset_type<OffsetT>();
+
   context.concurrent_task_barrier();
   CHECK_NCCL(ncclGroupStart());
   for (int i = 0; i < num_ranks; ++i) {
     const size_t send_count = round_send_counts[i];
     const size_t recv_count = round_recv_counts[i];
     if (send_count > 0) {
-      CHECK_NCCL(ncclSend(
-        round_send_offsets + round_send_prefix[i], send_count, ncclUint64, i, *nccl_comm, stream));
+      CHECK_NCCL(ncclSend(round_send_offsets + round_send_prefix[i],
+                          send_count,
+                          offset_dtype,
+                          i,
+                          *nccl_comm,
+                          stream));
     }
     if (recv_count > 0) {
-      CHECK_NCCL(ncclRecv(
-        round_recv_offsets + round_recv_prefix[i], recv_count, ncclUint64, i, *nccl_comm, stream));
+      CHECK_NCCL(ncclRecv(round_recv_offsets + round_recv_prefix[i],
+                          recv_count,
+                          offset_dtype,
+                          i,
+                          *nccl_comm,
+                          stream));
     }
   }
   CHECK_NCCL(ncclGroupEnd());
@@ -792,11 +1038,11 @@ inline void linearize_and_exchange_offsets(
 // side, permutation = round_request_positions). Identical in shape to
 // main's `gather_data_by_offset_kernel` because the chunked algorithm now
 // hands each round a permutation array sized 1:1 with the staging buffer.
-template <typename DataType, int DIM>
+template <typename DataType, int DIM, typename PermT>
 __global__ void pack_data_by_offset_kernel(AccessorRO<DataType, DIM> src_acc,
                                            Pitches<DIM - 1> src_pitches,
                                            legate::NDPoint<DIM> src_lo,
-                                           const uint64_t* permutation,
+                                           const PermT* permutation,
                                            size_t count,
                                            DataType* out)
 {
@@ -811,9 +1057,9 @@ __global__ void pack_data_by_offset_kernel(AccessorRO<DataType, DIM> src_acc,
   out[idx] = src_acc[p];
 }
 
-// `static` to avoid ODR collisions across TUs that include this header.
-static __global__ void pack_data_by_offset_kernel_dense(
-  const char* src_ptr, const uint64_t* permutation, size_t count, size_t elem_size, char* out)
+template <typename PermT>
+__global__ void pack_data_by_offset_kernel_dense(
+  const char* src_ptr, const PermT* permutation, size_t count, size_t elem_size, char* out)
 {
   const size_t idx = global_tid_1d();
 
@@ -821,12 +1067,13 @@ static __global__ void pack_data_by_offset_kernel_dense(
     return;
   }
 
-  copy_elements(out + idx * elem_size, src_ptr + permutation[idx] * elem_size, elem_size);
+  copy_elements(
+    out + idx * elem_size, src_ptr + static_cast<size_t>(permutation[idx]) * elem_size, elem_size);
 }
 
-template <Type::Code CODE, int DIM>
+template <Type::Code CODE, int DIM, typename PermT>
 inline void pack_values_into_buffer(const StoreView<AccessMode::Read, type_of<CODE>, DIM>& source,
-                                    const uint64_t* permutation,
+                                    const PermT* permutation,
                                     size_t count,
                                     size_t elem_size,
                                     int8_t* out_buf,
@@ -841,14 +1088,14 @@ inline void pack_values_into_buffer(const StoreView<AccessMode::Read, type_of<CO
   const size_t blocks = (count + THREADS_PER_BLOCK - 1) / THREADS_PER_BLOCK;
 
   if (source.is_dense()) {
-    pack_data_by_offset_kernel_dense<<<blocks, THREADS_PER_BLOCK, 0, stream>>>(
-      reinterpret_cast<const char*>(source.dense_ptr),
-      permutation,
-      count,
-      elem_size,
-      reinterpret_cast<char*>(out_buf));
+    pack_data_by_offset_kernel_dense<PermT>
+      <<<blocks, THREADS_PER_BLOCK, 0, stream>>>(reinterpret_cast<const char*>(source.dense_ptr),
+                                                 permutation,
+                                                 count,
+                                                 elem_size,
+                                                 reinterpret_cast<char*>(out_buf));
   } else {
-    pack_data_by_offset_kernel<VAL, DIM><<<blocks, THREADS_PER_BLOCK, 0, stream>>>(
+    pack_data_by_offset_kernel<VAL, DIM, PermT><<<blocks, THREADS_PER_BLOCK, 0, stream>>>(
       source.acc, source.pitches, source.lo, permutation, count, reinterpret_cast<VAL*>(out_buf));
   }
 }
@@ -938,11 +1185,11 @@ inline void exchange_values_requester_to_owner(TaskContext& context,
 // and scatter (owner side, request_indices = round_recv_offsets). Identical
 // in shape to main's `unpack_recv_data_kernel` thanks to the round-layout
 // permutations being 1:1 with the receive buffer.
-template <typename DataType, int DIM_output>
+template <typename DataType, int DIM_output, typename PermT>
 __global__ void unpack_recv_data_kernel(AccessorRW<DataType, DIM_output> output_acc,
                                         Pitches<DIM_output - 1> output_pitches,
                                         legate::NDPoint<DIM_output> output_lo,
-                                        const uint64_t* request_indices,
+                                        const PermT* request_indices,
                                         size_t count,
                                         const DataType* recv_data)
 {
@@ -957,12 +1204,12 @@ __global__ void unpack_recv_data_kernel(AccessorRW<DataType, DIM_output> output_
   output_acc[p] = recv_data[idx];
 }
 
-// `static` to avoid ODR collisions across TUs that include this header.
-static __global__ void unpack_recv_data_kernel_dense(char* __restrict__ output_ptr,
-                                                     const uint64_t* request_indices,
-                                                     size_t count,
-                                                     size_t elem_size,
-                                                     const char* recv_data)
+template <typename PermT>
+__global__ void unpack_recv_data_kernel_dense(char* __restrict__ output_ptr,
+                                              const PermT* request_indices,
+                                              size_t count,
+                                              size_t elem_size,
+                                              const char* recv_data)
 {
   const size_t idx = global_tid_1d();
 
@@ -970,14 +1217,15 @@ static __global__ void unpack_recv_data_kernel_dense(char* __restrict__ output_p
     return;
   }
 
-  copy_elements(
-    output_ptr + request_indices[idx] * elem_size, recv_data + idx * elem_size, elem_size);
+  copy_elements(output_ptr + static_cast<size_t>(request_indices[idx]) * elem_size,
+                recv_data + idx * elem_size,
+                elem_size);
 }
 
-template <Type::Code CODE, int DIM_output>
+template <Type::Code CODE, int DIM_output, typename PermT>
 inline void unpack_recv_into_output(
   const StoreView<AccessMode::Write, type_of<CODE>, DIM_output>& output,
-  const uint64_t* request_indices,
+  const PermT* request_indices,
   size_t count,
   size_t elem_size,
   const int8_t* recv_data,
@@ -992,14 +1240,14 @@ inline void unpack_recv_into_output(
   const size_t blocks = (count + THREADS_PER_BLOCK - 1) / THREADS_PER_BLOCK;
 
   if (output.is_dense()) {
-    unpack_recv_data_kernel_dense<<<blocks, THREADS_PER_BLOCK, 0, stream>>>(
-      reinterpret_cast<char*>(output.dense_ptr),
-      request_indices,
-      count,
-      elem_size,
-      reinterpret_cast<const char*>(recv_data));
+    unpack_recv_data_kernel_dense<PermT>
+      <<<blocks, THREADS_PER_BLOCK, 0, stream>>>(reinterpret_cast<char*>(output.dense_ptr),
+                                                 request_indices,
+                                                 count,
+                                                 elem_size,
+                                                 reinterpret_cast<const char*>(recv_data));
   } else {
-    unpack_recv_data_kernel<VAL, DIM_output>
+    unpack_recv_data_kernel<VAL, DIM_output, PermT>
       <<<blocks, THREADS_PER_BLOCK, 0, stream>>>(output.acc,
                                                  output.pitches,
                                                  output.lo,
@@ -1016,7 +1264,6 @@ inline void unpack_recv_into_output(
 // kernels and live in ZCMEM; the other N-sized tables are host-only
 // (NCCL count/offset args) and live in plain std::vector.
 //
-// Because the ZCMEM tables are rewritten in place each round and host
 // stores into ZCMEM are not ordered against in-flight GPU work, the
 // `fill_round_schedule` call that prepares round `R+1` must
 // `cudaStreamSynchronize` first to ensure the previous round's kernels
@@ -1166,6 +1413,28 @@ inline void fill_round_schedule(RoundSchedule& schedule,
   return buf.ptr(0)[1];
 }
 
+// Collective OR-reduction of a host bool across every rank in the launch.
+//
+// Used to make the fused-path bounds check symmetric: every rank evaluates
+// its local shard of the index arrays, calls this helper with its local
+// out-of-bounds flag, and then throws a legate::TaskException together iff
+// *any* rank observed an OOB index.
+[[nodiscard]] inline bool nccl_any_bool(TaskContext& context,
+                                        bool local_value,
+                                        ncclComm_t* nccl_comm,
+                                        cudaStream_t stream)
+{
+  auto buf      = create_buffer<uint8_t>(2, Memory::Kind::Z_COPY_MEM);
+  buf.ptr(0)[0] = local_value ? 1 : 0;
+  buf.ptr(0)[1] = 0;
+
+  context.concurrent_task_barrier();
+  CHECK_NCCL(ncclAllReduce(buf.ptr(0), buf.ptr(0) + 1, 1, ncclUint8, ncclMax, *nccl_comm, stream));
+  context.concurrent_task_barrier();
+  CUPYNUMERIC_CHECK_CUDA(cudaStreamSynchronize(stream));
+  return buf.ptr(0)[1] != 0;
+}
+
 // Step 3+4+5 orchestration. The `RoundSchedule` is rebuilt in place each
 // round (O(N) host + a small GPU gather) and then each iteration is:
 //   1. linearize_offsets_kernel - fill round_send_offsets (round-local FB,
@@ -1196,13 +1465,14 @@ inline void fill_round_schedule(RoundSchedule& schedule,
 // `num_ranks * max_elems_per_peer * <bytes>` and reused every round.
 template <Type::Code CODE,
           int DIM_input,
-          int DIM_index_outer,
           int PACK_DIM,
           int UNPACK_DIM,
-          bool IS_GATHER>
+          bool IS_GATHER,
+          typename OffsetT,
+          typename IndexLoaderProvider>
 void local_gather_and_exchange(
   TaskContext& context,
-  const StoreView<AccessMode::Read, legate::NDPoint<DIM_input>, DIM_index_outer>& index,
+  const IndexLoaderProvider& index,
   const uint64_t* request_positions,
   const ShuffleDescriptor& plan,
   const LinearizedRectInfo<DIM_input>* rect_infos,
@@ -1231,8 +1501,8 @@ void local_gather_and_exchange(
   // same `num_ranks * max_elems_per_peer` total.
   const size_t total_slots         = static_cast<size_t>(num_ranks) * max_elems_per_peer;
   auto round_request_positions_buf = create_buffer<uint64_t>(total_slots, Memory::Kind::GPU_FB_MEM);
-  auto round_send_offsets          = create_buffer<uint64_t>(total_slots, Memory::Kind::GPU_FB_MEM);
-  auto round_recv_offsets          = create_buffer<uint64_t>(total_slots, Memory::Kind::GPU_FB_MEM);
+  auto round_send_offsets          = create_buffer<OffsetT>(total_slots, Memory::Kind::GPU_FB_MEM);
+  auto round_recv_offsets          = create_buffer<OffsetT>(total_slots, Memory::Kind::GPU_FB_MEM);
   auto send_staging = create_buffer<int8_t>(total_slots * elem_size, Memory::Kind::GPU_FB_MEM);
   auto recv_staging = create_buffer<int8_t>(total_slots * elem_size, Memory::Kind::GPU_FB_MEM);
 
@@ -1260,20 +1530,20 @@ void local_gather_and_exchange(
                                    stream);
     const uint64_t* round_request_positions = round_request_positions_buf.ptr(0);
 
-    linearize_and_exchange_offsets<DIM_input, DIM_index_outer>(context,
-                                                               index,
-                                                               round_request_positions,
-                                                               round_send_counts,
-                                                               round_recv_counts,
-                                                               round_send_prefix,
-                                                               round_recv_prefix,
-                                                               rect_infos,
-                                                               round_send_offsets.ptr(0),
-                                                               round_recv_offsets.ptr(0),
-                                                               total_round_send,
-                                                               num_ranks,
-                                                               nccl_comm,
-                                                               stream);
+    linearize_and_exchange_offsets<DIM_input, OffsetT>(context,
+                                                       index,
+                                                       round_request_positions,
+                                                       round_send_counts,
+                                                       round_recv_counts,
+                                                       round_send_prefix,
+                                                       round_recv_prefix,
+                                                       rect_infos,
+                                                       round_send_offsets.ptr(0),
+                                                       round_recv_offsets.ptr(0),
+                                                       total_round_send,
+                                                       num_ranks,
+                                                       nccl_comm,
+                                                       stream);
 
     // Pack permutation is 1:1 with the staging buffer thanks to the
     // round-contiguous request_positions and round-local round_recv_offsets.

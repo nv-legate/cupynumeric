@@ -167,6 +167,7 @@ target_sources(cupynumeric PRIVATE
   src/cupynumeric/matrix/trilu.cc
   src/cupynumeric/matrix/trsm.cc
   src/cupynumeric/matrix/util.cc
+  src/cupynumeric/matrix/vander.cc
   src/cupynumeric/random/bitgenerator.cc
   src/cupynumeric/random/randutil/generator_host.cc
   src/cupynumeric/random/randutil/generator_host_straightforward.cc
@@ -180,7 +181,7 @@ target_sources(cupynumeric PRIVATE
   src/cupynumeric/stat/bincount.cc
   src/cupynumeric/convolution/convolve.cc
   src/cupynumeric/ndimage/convolve.cc
-  src/cupynumeric/ndimage/fourier_gaussian.cc
+  src/cupynumeric/ndimage/fourier_filter.cc
   src/cupynumeric/transform/flip.cc
   src/cupynumeric/utilities/repartition.cc
   src/cupynumeric/arg_redop_register.cc
@@ -244,6 +245,7 @@ if(Legion_USE_OpenMP)
     src/cupynumeric/matrix/transpose_omp.cc
     src/cupynumeric/matrix/trilu_omp.cc
     src/cupynumeric/matrix/trsm_omp.cc
+    src/cupynumeric/matrix/vander_omp.cc
     src/cupynumeric/random/rand_omp.cc
     src/cupynumeric/search/argwhere_omp.cc
     src/cupynumeric/search/nonzero_omp.cc
@@ -253,7 +255,7 @@ if(Legion_USE_OpenMP)
     src/cupynumeric/stat/bincount_omp.cc
     src/cupynumeric/convolution/convolve_omp.cc
     src/cupynumeric/ndimage/convolve_omp.cc
-    src/cupynumeric/ndimage/fourier_gaussian_omp.cc
+    src/cupynumeric/ndimage/fourier_filter_omp.cc
     src/cupynumeric/transform/flip_omp.cc
     src/cupynumeric/stat/histogram_omp.cc
     src/cupynumeric/stat/histogramdd_omp.cc
@@ -316,6 +318,7 @@ if(Legion_USE_CUDA)
     src/cupynumeric/matrix/transpose.cu
     src/cupynumeric/matrix/trilu.cu
     src/cupynumeric/matrix/trsm.cu
+    src/cupynumeric/matrix/vander.cu
     src/cupynumeric/random/rand.cu
     src/cupynumeric/search/argwhere.cu
     src/cupynumeric/search/nonzero.cu
@@ -323,10 +326,11 @@ if(Legion_USE_CUDA)
     src/cupynumeric/set/in1d.cu
     src/cupynumeric/all2all/all2all_gather.cu
     src/cupynumeric/all2all/all2all_scatter.cu
+    src/cupynumeric/mapper_gpu_util.cu
     src/cupynumeric/stat/bincount.cu
     src/cupynumeric/convolution/convolve.cu
     src/cupynumeric/ndimage/convolve.cu
-    src/cupynumeric/ndimage/fourier_gaussian.cu
+    src/cupynumeric/ndimage/fourier_filter.cu
     src/cupynumeric/fft/fft.cu
     src/cupynumeric/transform/flip.cu
     src/cupynumeric/utilities/repartition.cu

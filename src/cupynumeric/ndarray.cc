@@ -58,6 +58,21 @@ struct check_nonzero_scalar_fn {
   }
 };
 
+void throw_if_repeat_negative(int64_t repeats)
+{
+  if (repeats < 0) {
+    throw std::invalid_argument("negative dimensions are not allowed");
+  }
+}
+
+void validate_repeat_repeats(NDArray repeats)
+{
+  // Validate before launching REPEAT so invalid inputs raise a regular exception.
+  assert(repeats.type() == legate::int64());
+  auto min = amin(repeats);
+  throw_if_repeat_negative(min.get_read_accessor<int64_t, 1>()[0]);
+}
+
 struct get_typesize_fn {
   template <legate::Type::Code CODE>
   uint64_t operator()()
@@ -1436,9 +1451,7 @@ NDArray NDArray::copy()
 
 NDArray NDArray::repeat(int64_t repeats, std::optional<int32_t> axis)
 {
-  if (repeats < 0) {
-    throw std::invalid_argument("negative dimensions are not allowed");
-  }
+  throw_if_repeat_negative(repeats);
 
   auto runtime = CuPyNumericRuntime::get_runtime();
 
@@ -1527,6 +1540,7 @@ NDArray NDArray::repeat(NDArray repeats, std::optional<int32_t> axis)
   if (repeats.type() != legate::int64()) {
     repeats = repeats._warn_and_convert(legate::int64());
   }
+  validate_repeat_repeats(repeats);
 
   auto runtime        = CuPyNumericRuntime::get_runtime();
   auto legate_runtime = legate::Runtime::get_runtime();

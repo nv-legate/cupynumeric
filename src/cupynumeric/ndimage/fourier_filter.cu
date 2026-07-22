@@ -14,8 +14,8 @@
  *
  */
 
-#include "cupynumeric/ndimage/fourier_gaussian.h"
-#include "cupynumeric/ndimage/fourier_gaussian_template.inl"
+#include "cupynumeric/ndimage/fourier_filter.h"
+#include "cupynumeric/ndimage/fourier_filter_template.inl"
 
 #include "cupynumeric/cuda_help.h"
 #include "cupynumeric/pitches.h"
@@ -29,15 +29,15 @@ using namespace legate;
 
 template <typename VAL, int DIM>
 static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
-  fourier_gaussian_kernel(VAL* output,
-                          const NDPoint<DIM> output_strides,
-                          const VAL* input,
-                          const NDPoint<DIM> input_strides,
-                          const NDRect<DIM> rect,
-                          const Pitches<DIM - 1> pitches,
-                          const size_t volume,
-                          const NDPoint<DIM> lo,
-                          const NdimageFourierGaussianParams params)
+  fourier_filter_kernel(VAL* output,
+                        const NDPoint<DIM> output_strides,
+                        const VAL* input,
+                        const NDPoint<DIM> input_strides,
+                        const NDRect<DIM> rect,
+                        const Pitches<DIM - 1> pitches,
+                        const size_t volume,
+                        const NDPoint<DIM> lo,
+                        const NdimageFourierFilterParams params)
 {
   const size_t idx = global_tid_1d();
 
@@ -46,21 +46,21 @@ static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   }
 
   const NDPoint<DIM> p                          = pitches.unflatten(idx, lo);
-  const double factor                           = fourier_gaussian_factor<DIM>(p, rect, params);
+  const double factor                           = fourier_filter_factor<DIM>(p, rect, params);
   const VAL in                                  = *(input + (p - rect.lo).dot(input_strides));
   *(output + (p - rect.lo).dot(output_strides)) = in * static_cast<VAL>(factor);
 }
 
 template <typename VAL, int DIM>
-struct NdimageFourierGaussianImplBody<VariantKind::GPU, VAL, DIM> {
+struct NdimageFourierFilterImplBody<VariantKind::GPU, VAL, DIM> {
   TaskContext context;
 
-  explicit NdimageFourierGaussianImplBody(TaskContext context) : context(context) {}
+  explicit NdimageFourierFilterImplBody(TaskContext context) : context(context) {}
 
   void operator()(AccessorWO<VAL, DIM> output,
                   AccessorRO<VAL, DIM> input,
                   const NDRect<DIM>& rect,
-                  const NdimageFourierGaussianParams params) const
+                  const NdimageFourierFilterParams params) const
   {
     NDPoint<DIM> input_strides;
     const auto input_ptr = input.ptr(rect, input_strides);
@@ -75,14 +75,14 @@ struct NdimageFourierGaussianImplBody<VariantKind::GPU, VAL, DIM> {
 
     const auto stream = context.get_task_stream();
 
-    fourier_gaussian_kernel<<<num_blocks, THREADS_PER_BLOCK, 0, stream>>>(
+    fourier_filter_kernel<<<num_blocks, THREADS_PER_BLOCK, 0, stream>>>(
       output_ptr, output_strides, input_ptr, input_strides, rect, pitches, volume, rect.lo, params);
   }
 };
 
-/*static*/ void NdimageFourierGaussianTask::gpu_variant(TaskContext context)
+/*static*/ void NdimageFourierFilterTask::gpu_variant(TaskContext context)
 {
-  ndimage_fourier_gaussian_template<VariantKind::GPU>(context);
+  ndimage_fourier_filter_template<VariantKind::GPU>(context);
 }
 
 }  // namespace cupynumeric

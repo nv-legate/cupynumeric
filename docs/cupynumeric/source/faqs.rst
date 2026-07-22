@@ -27,7 +27,7 @@ to learn more about cuPyNumeric.
 When to use python vs legate?
 -----------------------------
 
-The ``legate`` launcher affords comman line options for configurtion, while
+The ``legate`` launcher affords command line options for configuration, while
 using ``python`` requires configuring via ``LEGATE_CONFIG``. When running
 local applications, it is mostly a matter of preference. When running in
 multi-node situations, ``legate`` has some additional command line options
@@ -37,7 +37,7 @@ What if I don’t have a GPU?
 ---------------------------
 
 If you don’t have a GPU, you can either use the CPU or the OMP variant. See
-`Resource allocation` for informations on how to use the respective variants.
+`Resource allocation` for information on how to use the respective variants.
 
 What does this warning mean?
 ----------------------------
@@ -69,8 +69,6 @@ If the user does not specify which type of processor to run on, legate will use
 4 CPUs to execute the program. Legate will also need one core to perform the
 dependency analysis and schedule the tasks. If there are fewer than five cores
 on the machine, try reducing the number of cores (``--cpus``) passed to legate.
-
-This warning is currently expected on MacOS.
 
 How to determine available memory?
 ----------------------------------
@@ -192,7 +190,7 @@ Legate's documentation.
 Where I can read more about cuPyNumeric?
 ----------------------------------------
 
-Check out this `blog post <https://developer.nvidia.com/blog/accelerating-python-applications-with-cupynumeric-and-legate/>`_
+Check out this `blog post <https://developer.nvidia.com/blog/effortlessly-scale-numpy-from-laptops-to-supercomputers-with-nvidia-cupynumeric/>`_
 or this `tutorial <https://github.com/NVIDIA/accelerated-computing-hub/blob/main/Accelerated_Python_User_Guide/notebooks/Chapter_11_Distributed_Computing_cuPyNumeric.ipynb>`_
 to learn more about cuPyNumeric.
 
