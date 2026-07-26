@@ -84,8 +84,8 @@ static inline void potrs_batched_template(PotrsBatched potrs_batched,
   auto uplo = lower ? CUBLAS_FILL_MODE_LOWER : CUBLAS_FILL_MODE_UPPER;
 
   // Create pointer arrays in zero-copy memory
-  Buffer<VAL*> a_array = create_buffer<VAL*>(num_blocks, legate::Memory::Z_COPY_MEM);
-  Buffer<VAL*> x_array = create_buffer<VAL*>(num_blocks, legate::Memory::Z_COPY_MEM);
+  NDBuffer<VAL*> a_array = create_buffer<VAL*>(num_blocks, legate::Memory::Z_COPY_MEM);
+  NDBuffer<VAL*> x_array = create_buffer<VAL*>(num_blocks, legate::Memory::Z_COPY_MEM);
 
   for (int32_t i = 0; i < num_blocks; ++i) {
     a_array[i] = const_cast<VAL*>(a) + i * a_block_stride;

@@ -44,16 +44,16 @@ struct SegmentSample {
 
 template <typename VAL>
 struct SortPiece {
-  legate::Buffer<VAL> values;
-  legate::Buffer<int64_t> indices;
+  legate::NDBuffer<VAL> values;
+  legate::NDBuffer<int64_t> indices;
   size_t size;
 };
 
 template <typename VAL>
 struct SegmentMergePiece {
-  legate::Buffer<size_t> segments;
-  legate::Buffer<VAL> values;
-  legate::Buffer<int64_t> indices;
+  legate::NDBuffer<size_t> segments;
+  legate::NDBuffer<VAL> values;
+  legate::NDBuffer<int64_t> indices;
   size_t size;
 };
 

@@ -1340,27 +1340,20 @@ struct BitGeneratorImplBody {
 
   using generator_map_t = generator_map<kind>;
 
-  static std::mutex lock_generators;
-  static std::map<Processor, std::unique_ptr<generator_map_t>> m_generators;
+  static std::unique_ptr<generator_map_t> m_generators;
 
  private:
   static generator_map_t& get_generator_map()
   {
-    const auto proc = Processor::get_executing_processor();
-    std::lock_guard<std::mutex> guard(lock_generators);
-    if (m_generators.find(proc) == m_generators.end()) {
-      m_generators[proc] = std::make_unique<generator_map_t>();
+    if (m_generators == nullptr) {
+      m_generators = std::make_unique<generator_map_t>();
     }
-    generator_map_t* res = m_generators[proc].get();
+    generator_map_t* res = m_generators.get();
     return *res;
   }
 
  public:
-  static void destroy_bitgenerator(const legate::Processor& proc)
-  {
-    std::lock_guard<std::mutex> guard{lock_generators};
-    m_generators.erase(proc);
-  }
+  static void destroy_bitgenerator() { m_generators.reset(); }
 
   void operator()(BitGeneratorOperation op,
                   int32_t generatorID,

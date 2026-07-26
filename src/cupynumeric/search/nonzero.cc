@@ -41,7 +41,7 @@ struct NonzeroImplBody<VariantKind::CPU, CODE, DIM> {
       size += in[point] != VAL(0);
     }
 
-    std::vector<Buffer<int64_t>> results;
+    std::vector<NDBuffer<int64_t>> results;
     for (auto& output : outputs) {
       results.push_back(output.create_output_buffer<int64_t, 1>(NDPoint<1>(size), true));
     }

@@ -36,7 +36,7 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
                           const NDPoint<N> out_byte_strides,
                           const char* src_bytes,
                           const size_t elem_size,
-                          const Buffer<const int64_t*, 1> index_arrays,
+                          const NDBuffer<const int64_t*, 1> index_arrays,
                           const Pitches<DIM - 1> src_pitches,
                           const NDPoint<DIM> src_lo,
                           const int64_t narrays,
@@ -57,7 +57,7 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
 
   const auto new_point =
     build_source_point<DIM, N>(p,
-                               DenseIndexLoader<DIM, Buffer<const int64_t*, 1>>{index_arrays},
+                               DenseIndexLoader<DIM, NDBuffer<const int64_t*, 1>>{index_arrays},
                                idx,
                                narrays,
                                key_dim,
@@ -74,7 +74,7 @@ template <int DIM, int N, typename T>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   zipscatter_kernel(const AccessorWO<T, N> out,
                     const AccessorRO<T, DIM> src,
-                    const Buffer<AccessorRO<int64_t, DIM>, 1> index_arrays,
+                    const NDBuffer<AccessorRO<int64_t, DIM>, 1> index_arrays,
                     const NDRect<DIM> rect,
                     const Pitches<DIM - 1> pitches,
                     const int64_t narrays,
@@ -91,7 +91,7 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   const auto p         = pitches.unflatten(idx, rect.lo);
   const auto new_point = build_source_point<DIM, N>(
     p,
-    SparseIndexLoader<DIM, Buffer<AccessorRO<int64_t, DIM>, 1>>{index_arrays},
+    SparseIndexLoader<DIM, NDBuffer<AccessorRO<int64_t, DIM>, 1>>{index_arrays},
     idx,
     narrays,
     key_dim,
@@ -107,7 +107,7 @@ struct ZipScatterGeneralLauncher {
   cudaStream_t stream;
   legate::PhysicalStore& out_store;
   legate::PhysicalStore& src_store;
-  Buffer<AccessorRO<int64_t, DIM>, 1> index_buf;
+  NDBuffer<AccessorRO<int64_t, DIM>, 1> index_buf;
   NDRect<N> out_rect;
   NDRect<DIM> src_rect;
   Pitches<DIM - 1> pitches;
@@ -183,7 +183,7 @@ struct ZipScatterImplBody<VariantKind::GPU, DIM, N> {
 
     const bool dense_path = out_dense && indices_dense && source_dense;
 
-    Buffer<AccessorRO<VAL, DIM>, 1> index_buf;
+    NDBuffer<AccessorRO<VAL, DIM>, 1> index_buf;
     if (!dense_path || args.check_bounds) {
       index_buf =
         create_buffer<AccessorRO<VAL, DIM>, 1>(index_arrays.size(), Memory::Kind::GPU_FB_MEM);

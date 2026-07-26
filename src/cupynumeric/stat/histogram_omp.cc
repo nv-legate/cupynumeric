@@ -71,8 +71,8 @@ struct HistogramImplBody<VariantKind::OMP, CODE> {
 
     auto&& [bins_size, bins_ptr] = det_acc::get_accessor_ptr(bins, bins_rect);
 
-    auto num_intervals              = bins_size - 1;
-    Buffer<WeightType> local_result = create_buffer<WeightType>(num_intervals);
+    auto num_intervals                = bins_size - 1;
+    NDBuffer<WeightType> local_result = create_buffer<WeightType>(num_intervals);
 
     WeightType* local_result_ptr = local_result.ptr(0);
 

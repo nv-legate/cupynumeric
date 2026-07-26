@@ -1205,7 +1205,7 @@ struct CopyPitches {
 template <typename VAL, int DIM>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, 4)
   copy_into_buffer(const AccessorRO<VAL, DIM> accessor,
-                   const Buffer<VAL, DIM> buffer,
+                   const NDBuffer<VAL, DIM> buffer,
                    const NDPoint<DIM> lo,
                    const CopyPitches<DIM> copy_pitches,
                    const size_t volume)
@@ -1455,7 +1455,7 @@ __host__ static inline void cufft_convolution(AccessorWO<VAL, DIM> out,
     auto workarea_size = std::max(forward_plan.workareaSize(), backward_plan.workareaSize());
 
     // Create the plan and allocate a temporary buffer for it if it needs one
-    Buffer<uint8_t, 1> workarea_buffer;
+    NDBuffer<uint8_t, 1> workarea_buffer;
     if (workarea_size > 0) {
       const NDPoint<1> zero1d(0);
       workarea_buffer =

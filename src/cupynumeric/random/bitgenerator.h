@@ -95,6 +95,6 @@ class BitGeneratorTask : public CuPyNumericTask<BitGeneratorTask> {
 #endif
 };
 
-void destroy_bitgenerator(const legate::Processor& proc);
+void destroy_bitgenerator();
 
 }  // namespace cupynumeric

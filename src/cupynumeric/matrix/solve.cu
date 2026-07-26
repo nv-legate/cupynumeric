@@ -47,7 +47,7 @@ static inline void solve_template(GetrfBufferSize getrf_buffer_size,
 
   auto ipiv = create_buffer<int32_t>(std::min(m, n), Memory::Kind::GPU_FB_MEM);
   auto info = create_buffer<int32_t>(1, Memory::Kind::Z_COPY_MEM);
-  Buffer<VAL> buffer;
+  NDBuffer<VAL> buffer;
   int32_t buffer_size;
 
   // copy inputs for in-place compute
@@ -107,8 +107,8 @@ static inline void solve_template_batched(GetrfBatched getrfbatched,
 
   CHECK_CUBLAS(cublasSetStream(cublas_handle, stream));
 
-  Buffer<VAL*> aArray = create_buffer<VAL*>(batchsize, legate::Memory::Z_COPY_MEM);
-  Buffer<VAL*> bArray = create_buffer<VAL*>(batchsize, legate::Memory::Z_COPY_MEM);
+  NDBuffer<VAL*> aArray = create_buffer<VAL*>(batchsize, legate::Memory::Z_COPY_MEM);
+  NDBuffer<VAL*> bArray = create_buffer<VAL*>(batchsize, legate::Memory::Z_COPY_MEM);
   for (int i = 0; i < batchsize; ++i) {
     aArray[i] = a_copy.ptr(0) + i * n * n;
     bArray[i] = x + i * n * nrhs;

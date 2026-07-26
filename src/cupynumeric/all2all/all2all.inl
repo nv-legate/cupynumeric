@@ -115,7 +115,7 @@ template <int DIM_input, int DIM_output>
   // initial zero (or stale bytes), turning index_ptrs[k][...] into an
   // illegal-address dereference. The accessor table above uses the same
   // pattern for the same reason.
-  Buffer<const int64_t*, 1> index_ptr_buf;
+  NDBuffer<const int64_t*, 1> index_ptr_buf;
   if (all_dense) {
     index_ptr_buf = create_buffer<const int64_t*, 1>(narrays, Memory::Kind::GPU_FB_MEM);
     CUPYNUMERIC_CHECK_CUDA(cudaMemcpyAsync(index_ptr_buf.ptr(0),

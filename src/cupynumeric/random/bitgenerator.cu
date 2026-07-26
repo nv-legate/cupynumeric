@@ -73,20 +73,14 @@ struct CURANDGeneratorBuilder<VariantKind::GPU> {
 };
 
 template <>
-std::map<legate::Processor, std::unique_ptr<generator_map<VariantKind::GPU>>>
-  BitGeneratorImplBody<VariantKind::GPU>::m_generators = {};
-
-template <>
-std::mutex BitGeneratorImplBody<VariantKind::GPU>::lock_generators = {};
+std::unique_ptr<generator_map<VariantKind::GPU>>
+  BitGeneratorImplBody<VariantKind::GPU>::m_generators = nullptr;
 
 /*static*/ void BitGeneratorTask::gpu_variant(legate::TaskContext context)
 {
   bitgenerator_template<VariantKind::GPU>(context);
 }
 
-void destroy_bitgenerator(const legate::Processor& proc)
-{
-  BitGeneratorImplBody<VariantKind::GPU>::destroy_bitgenerator(proc);
-}
+void destroy_bitgenerator() { BitGeneratorImplBody<VariantKind::GPU>::destroy_bitgenerator(); }
 
 }  // namespace cupynumeric

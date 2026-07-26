@@ -31,7 +31,7 @@ struct AdvancedIndexingImplBody<VariantKind::CPU, CODE, IN_DIM, OUT_DIM, OUT_TYP
   static constexpr auto KEY_DIM = IN_DIM - OUT_DIM + 1;
 
   template <typename OUT_T>
-  void compute_output(Buffer<OUT_T, OUT_DIM>& out,
+  void compute_output(NDBuffer<OUT_T, OUT_DIM>& out,
                       const AccessorRO<VAL, IN_DIM>& input,
                       const AccessorRO<bool, IN_DIM>& index,
                       const Pitches<IN_DIM - 1>& input_pitches,

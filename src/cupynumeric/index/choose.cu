@@ -24,7 +24,7 @@ template <typename VAL, int DIM>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   choose_kernel(const AccessorWO<VAL, DIM> out,
                 const AccessorRO<int64_t, DIM> index_arr,
-                const Buffer<AccessorRO<VAL, DIM>, 1> choices,
+                const NDBuffer<AccessorRO<VAL, DIM>, 1> choices,
                 const NDRect<DIM> rect,
                 const Pitches<DIM - 1> pitches,
                 int volume)
@@ -40,7 +40,7 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
 // dense version
 template <typename VAL>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM) choose_kernel_dense(
-  VAL* outptr, const int64_t* indexptr, Buffer<const VAL*, 1> choices, int volume)
+  VAL* outptr, const int64_t* indexptr, NDBuffer<const VAL*, 1> choices, int volume)
 {
   const size_t idx = global_tid_1d();
   if (idx >= volume) {

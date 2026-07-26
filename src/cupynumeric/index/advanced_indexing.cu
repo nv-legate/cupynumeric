@@ -17,7 +17,6 @@
 #include "cupynumeric/index/advanced_indexing.h"
 #include "cupynumeric/index/advanced_indexing_template.inl"
 #include "cupynumeric/utilities/thrust_util.h"
-#include "cupynumeric/utilities/thrust_allocator.h"
 #include "cupynumeric/cuda_help.h"
 
 #include <thrust/iterator/transform_iterator.h>
@@ -41,7 +40,7 @@ __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
                  Pitches<IN_DIM - 1> in_pitches,
                  NDPoint<IN_DIM> in_lo,
                  OFFSET_T* offsets,
-                 Buffer<OUT_TYPE, OUT_DIM> out,
+                 NDBuffer<OUT_TYPE, OUT_DIM> out,
                  Pitches<OUT_DIM - 1> out_pitches,
                  NDPoint<OUT_DIM> out_lo)
 {
@@ -64,7 +63,7 @@ __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
                        Pitches<IN_DIM - 1> in_pitches,
                        NDPoint<IN_DIM> in_lo,
                        OFFSET_T* offsets,
-                       Buffer<OUT_TYPE, OUT_DIM> out,
+                       NDBuffer<OUT_TYPE, OUT_DIM> out,
                        Pitches<OUT_DIM - 1> out_pitches,
                        NDPoint<OUT_DIM> out_lo)
 {
@@ -96,8 +95,7 @@ std::pair<OFFSET_T*, uint64_t> calculate_offsets(cudaStream_t stream,
   OFFSET_T* buffer_ptr = buffer.ptr(NDPoint<1>{0});
 
   // perform an inclusive scan to compute indices of elements to copy to output
-  auto alloc   = ThrustAllocator(legate::Memory::Kind::GPU_FB_MEM);
-  auto exe_pol = DEFAULT_POLICY(alloc).on(stream);
+  auto exe_pol = DEFAULT_POLICY.on(stream);
 
   if (index_dense) {
     auto index_ptr   = index.ptr(rect);
@@ -136,7 +134,7 @@ void launch_getitem(cudaStream_t stream,
                     const Pitches<IN_DIM - 1>& in_pitches,
                     const NDRect<IN_DIM>& rect,
                     OFFSET_T* offsets,
-                    Buffer<OUT_TYPE, OUT_DIM>& out,
+                    NDBuffer<OUT_TYPE, OUT_DIM>& out,
                     const Pitches<OUT_DIM - 1>& out_pitches,
                     const NDPoint<OUT_DIM>& out_lo)
 {
@@ -227,7 +225,7 @@ struct AdvancedIndexingImplBody<VariantKind::GPU, CODE, IN_DIM, OUT_DIM, OUT_TYP
     }
 
     auto out      = out_arr.create_output_buffer<OUT_TYPE, OUT_DIM>(extents, true);
-    auto out_rect = out.get_bounds();
+    auto out_rect = out.domain();
     auto out_lo   = out_rect.lo;
 
     Pitches<OUT_DIM - 1> out_pitches{};

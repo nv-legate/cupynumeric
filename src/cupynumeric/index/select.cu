@@ -24,8 +24,8 @@ template <typename VAL>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   select_kernel_dense(VAL* outptr,
                       uint32_t narrays,
-                      legate::Buffer<const bool*, 1> condlist,
-                      legate::Buffer<const VAL*, 1> choicelist,
+                      legate::NDBuffer<const bool*, 1> condlist,
+                      legate::NDBuffer<const VAL*, 1> choicelist,
                       VAL default_val,
                       int volume)
 {
@@ -45,8 +45,8 @@ template <typename VAL, int DIM>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   select_kernel(const AccessorWO<VAL, DIM> out,
                 uint32_t narrays,
-                const legate::Buffer<AccessorRO<bool, DIM>> condlist,
-                const legate::Buffer<AccessorRO<VAL, DIM>> choicelist,
+                const legate::NDBuffer<AccessorRO<bool, DIM>> condlist,
+                const legate::NDBuffer<AccessorRO<VAL, DIM>> choicelist,
                 VAL default_val,
                 const NDRect<DIM> rect,
                 const Pitches<DIM - 1> pitches,

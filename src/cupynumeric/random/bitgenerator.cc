@@ -94,11 +94,8 @@ struct CURANDGeneratorBuilder<VariantKind::CPU> {
 };
 
 template <>
-std::map<legate::Processor, std::unique_ptr<generator_map<VariantKind::CPU>>>
-  BitGeneratorImplBody<VariantKind::CPU>::m_generators = {};
-
-template <>
-std::mutex BitGeneratorImplBody<VariantKind::CPU>::lock_generators = {};
+std::unique_ptr<generator_map<VariantKind::CPU>>
+  BitGeneratorImplBody<VariantKind::CPU>::m_generators = nullptr;
 
 /*static*/ void BitGeneratorTask::cpu_variant(TaskContext context)
 {

@@ -38,7 +38,7 @@ namespace cupynumeric {
 namespace {
 
 template <typename T>
-legate::Buffer<T> create_non_empty_buffer(size_t size)
+legate::NDBuffer<T> create_non_empty_buffer(size_t size)
 {
   return legate::create_buffer<T>(
     std::max(size, size_t{1}), legate::Memory::Kind::NO_MEMKIND, alignof(T));

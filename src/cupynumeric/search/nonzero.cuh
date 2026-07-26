@@ -31,7 +31,7 @@ static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
                        Pitches pitches,
                        NDPoint origin,
                        size_t iters,
-                       Buffer<int64_t> offsets)
+                       NDBuffer<int64_t> offsets)
 {
   uint64_t value = 0;
   for (size_t idx = 0; idx < iters; idx++) {
@@ -57,7 +57,7 @@ int64_t compute_offsets(const AccessorRO<VAL, DIM>& in,
                         const Pitches<DIM - 1>& pitches,
                         const NDRect<DIM>& rect,
                         const size_t volume,
-                        Buffer<int64_t>& offsets,
+                        NDBuffer<int64_t>& offsets,
                         cudaStream_t stream)
 {
   DeviceScalarReductionBuffer<SumReduction<uint64_t>> size(stream);

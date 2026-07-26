@@ -37,7 +37,7 @@ struct sync_policy_t;
 namespace accessors {
 
 template <typename element_t>
-decltype(auto) get_raw_ptr(Buffer<element_t>& v)
+decltype(auto) get_raw_ptr(NDBuffer<element_t>& v)
 {
   return v.ptr(0);
 }
@@ -77,9 +77,9 @@ std::tuple<size_t, VAL*> get_accessor_ptr(const AccessorRD<SumReduction<VAL>, tr
 // accessor copy utility:
 //
 template <typename VAL, typename exe_policy_t>
-std::tuple<size_t, Buffer<VAL>, const VAL*> make_accessor_copy(exe_policy_t exe_pol,
-                                                               const AccessorRO<VAL, 1>& src_acc,
-                                                               const NDRect<1>& src_rect)
+std::tuple<size_t, NDBuffer<VAL>, const VAL*> make_accessor_copy(exe_policy_t exe_pol,
+                                                                 const AccessorRO<VAL, 1>& src_acc,
+                                                                 const NDRect<1>& src_rect)
 {
   size_t src_strides[1];
   const VAL* src_ptr = src_acc.ptr(src_rect, src_strides);
@@ -88,8 +88,8 @@ std::tuple<size_t, Buffer<VAL>, const VAL*> make_accessor_copy(exe_policy_t exe_
   // const VAL* src_ptr: need to create a copy with create_buffer(...);
   // since src will get sorted (in-place);
   //
-  size_t src_size      = src_rect.hi[0] - src_rect.lo[0] + 1;
-  Buffer<VAL> src_copy = create_buffer<VAL>(src_size);
+  size_t src_size        = src_rect.hi[0] - src_rect.lo[0] + 1;
+  NDBuffer<VAL> src_copy = create_buffer<VAL>(src_size);
 
   thrust::copy_n(exe_pol, src_ptr, src_size, src_copy.ptr(0));
 
@@ -125,7 +125,7 @@ struct allocator_t {
   }
 
  private:
-  Buffer<elem_t> d_buffer_;
+  NDBuffer<elem_t> d_buffer_;
 };
 
 }  // namespace detail

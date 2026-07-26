@@ -28,8 +28,8 @@ static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
                   AccessorRO<VAL, DIM> in,
                   Pitches<DIM - 1> pitches,
                   NDPoint<DIM> origin,
-                  Buffer<int64_t> offsets,
-                  Buffer<int64_t, 2> output,
+                  NDBuffer<int64_t> offsets,
+                  NDBuffer<int64_t, 2> output,
                   int32_t actual_ndim)
 {
   const size_t tid = blockIdx.x * blockDim.x + threadIdx.x;

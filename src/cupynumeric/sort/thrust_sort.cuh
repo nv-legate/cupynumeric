@@ -17,7 +17,6 @@
 #pragma once
 
 #include "legate/data/buffer.h"
-#include "cupynumeric/utilities/thrust_allocator.h"
 #include "cupynumeric/utilities/thrust_util.h"
 #include "cupynumeric/binary/binary_op_util.h"
 
@@ -44,8 +43,7 @@ void thrust_local_sort(const VAL* values_in,
                        const bool stable,
                        cudaStream_t stream)
 {
-  auto alloc       = ThrustAllocator(Memory::GPU_FB_MEM);
-  auto exec_policy = DEFAULT_POLICY(alloc).on(stream);
+  auto exec_policy = DEFAULT_POLICY.on(stream);
 
   if (values_in != values_out) {
     // not in-place --> need a copy

@@ -42,7 +42,7 @@ void cub_local_sort(const VAL* values_in,
                     const size_t sort_dim_size,
                     cudaStream_t stream)
 {
-  Buffer<VAL> keys_in;
+  NDBuffer<VAL> keys_in;
   const VAL* values_in_cub = values_in;
   if (values_in == values_out) {
     keys_in       = create_buffer<VAL>(volume, Memory::Kind::GPU_FB_MEM);
@@ -106,7 +106,7 @@ void cub_local_sort(const VAL* values_in,
       temp_storage.destroy();
     }
   } else {
-    Buffer<int64_t> idx_in;
+    NDBuffer<int64_t> idx_in;
     const int64_t* indices_in_cub = indices_in;
     if (indices_in == indices_out) {
       idx_in         = create_buffer<int64_t>(volume, Memory::Kind::GPU_FB_MEM);

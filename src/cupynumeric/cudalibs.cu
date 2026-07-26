@@ -551,28 +551,21 @@ cufftContext CUDALibraries::get_cufft_plan(cufftType type,
   return cufftContext(cache->get_cufft_plan(params, stream));
 }
 
-static CUDALibraries& get_cuda_libraries(legate::Processor proc)
+static CUDALibraries& get_cuda_libraries()
 {
-  if (proc.kind() != legate::Processor::TOC_PROC) {
-    LEGATE_ABORT("Illegal request for CUDA libraries for non-GPU processor");
-  }
-
-  static CUDALibraries cuda_libraries[LEGION_MAX_NUM_PROCS];
-  const auto proc_id = proc.id & (LEGION_MAX_NUM_PROCS - 1);
-  return cuda_libraries[proc_id];
+  static CUDALibraries cuda_libraries{};
+  return cuda_libraries;
 }
 
 cublasContext* get_cublas()
 {
-  const auto proc = legate::Runtime::get_runtime()->get_executing_processor();
-  auto& lib       = get_cuda_libraries(proc);
+  auto& lib = get_cuda_libraries();
   return lib.get_cublas();
 }
 
 cusolverDnContext* get_cusolver()
 {
-  const auto proc = legate::Runtime::get_runtime()->get_executing_processor();
-  auto& lib       = get_cuda_libraries(proc);
+  auto& lib = get_cuda_libraries();
   return lib.get_cusolver();
 }
 
@@ -591,37 +584,32 @@ CuSolverExtraSymbols* get_cusolver_extra_symbols()
 #if LEGATE_DEFINED(CUPYNUMERIC_USE_CUSOLVERMP)
 cusolverMpHandle* get_cusolvermp(cudaStream_t stream, int nprow, int npcol)
 {
-  const auto proc = legate::Runtime::get_runtime()->get_executing_processor();
-  auto& lib       = get_cuda_libraries(proc);
+  auto& lib = get_cuda_libraries();
   return lib.get_cusolvermp(stream, nprow, npcol);
 }
 #endif
 
 const cutensorHandle_t& get_cutensor()
 {
-  const auto proc = legate::Runtime::get_runtime()->get_executing_processor();
-  auto& lib       = get_cuda_libraries(proc);
+  auto& lib = get_cuda_libraries();
   return lib.get_cutensor();
 }
 
 cufftContext get_cufft_plan(cufftType type, const cufftPlanParams& params, cudaStream_t stream)
 {
-  const auto proc = legate::Runtime::get_runtime()->get_executing_processor();
-  auto& lib       = get_cuda_libraries(proc);
+  auto& lib = get_cuda_libraries();
   return lib.get_cufft_plan(type, params, stream);
 }
 
 const cudaDeviceProp& get_device_properties()
 {
-  const auto proc = legate::Runtime::get_runtime()->get_executing_processor();
-  auto& lib       = get_cuda_libraries(proc);
+  auto& lib = get_cuda_libraries();
   return lib.get_device_properties();
 }
 
 int get_device_ordinal()
 {
-  const auto proc = legate::Runtime::get_runtime()->get_executing_processor();
-  auto& lib       = get_cuda_libraries(proc);
+  auto& lib = get_cuda_libraries();
   return lib.get_device_ordinal();
 }
 
@@ -633,8 +621,7 @@ class LoadCUDALibsTask : public CuPyNumericTask<LoadCUDALibsTask> {
  public:
   static void gpu_variant(legate::TaskContext context)
   {
-    const auto proc = legate::Runtime::get_runtime()->get_executing_processor();
-    auto& lib       = get_cuda_libraries(proc);
+    auto& lib = get_cuda_libraries();
     lib.get_cublas();
     lib.get_cusolver();
     auto* extra = get_cusolver_extra_symbols();
@@ -658,12 +645,11 @@ class UnloadCUDALibsTask : public CuPyNumericTask<UnloadCUDALibsTask> {
  public:
   static void gpu_variant(legate::TaskContext context)
   {
-    const auto proc = legate::Runtime::get_runtime()->get_executing_processor();
-    auto& lib       = get_cuda_libraries(proc);
+    auto& lib = get_cuda_libraries();
     lib.finalize();
     auto* extra = get_cusolver_extra_symbols();
     extra->finalize();
-    destroy_bitgenerator(proc);
+    destroy_bitgenerator();
   }
 };
 

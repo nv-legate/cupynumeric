@@ -80,7 +80,7 @@ static inline void batched_potrf_template(PotrfBatched potrfBatched,
   CHECK_CUSOLVER(cusolverDnSetStream(handle, stream));
 
   // Create pointer arrays in zero-copy memory
-  Buffer<VAL*> a_array = create_buffer<VAL*>(num_blocks, legate::Memory::Z_COPY_MEM);
+  NDBuffer<VAL*> a_array = create_buffer<VAL*>(num_blocks, legate::Memory::Z_COPY_MEM);
 
   for (int32_t i = 0; i < num_blocks; ++i) {
     a_array[i] = const_cast<VAL*>(array) + i * block_stride;

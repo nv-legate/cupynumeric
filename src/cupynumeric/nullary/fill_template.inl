@@ -71,8 +71,7 @@ template <VariantKind KIND>
 static void fill_template(TaskContext& context)
 {
   const bool host_fill_value = context.num_scalars() > 0;
-  const void* fill_value =
-    host_fill_value ? context.scalar(0).ptr() : context.input(0).get_inline_allocation().ptr;
+  const void* fill_value     = host_fill_value ? context.scalar(0).ptr() : context.input(0).base();
 
   FillArgs args{context.output(0), host_fill_value, fill_value};
   double_dispatch(

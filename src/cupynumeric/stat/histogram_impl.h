@@ -140,8 +140,8 @@ void histogram_wrapper(exe_policy_t exe_pol,
 
   auto&& [bins_size, bins_ptr] = accessors::get_accessor_ptr(bins, bins_rect);
 
-  auto num_intervals            = bins_size - 1;
-  Buffer<weight_t> local_result = create_buffer<weight_t>(num_intervals);
+  auto num_intervals              = bins_size - 1;
+  NDBuffer<weight_t> local_result = create_buffer<weight_t>(num_intervals);
 
   weight_t* local_result_ptr = local_result.ptr(0);
 

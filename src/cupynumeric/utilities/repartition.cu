@@ -33,8 +33,8 @@ constexpr auto get_16b_aligned_count = [](auto count, auto element_bytes) {
 };
 
 template <typename T>
-Buffer<T> create_non_empty_buffer(size_t size,
-                                  legate::Memory::Kind kind = legate::Memory::Kind::NO_MEMKIND)
+NDBuffer<T> create_non_empty_buffer(size_t size,
+                                    legate::Memory::Kind kind = legate::Memory::Kind::NO_MEMKIND)
 {
   return create_buffer<T>(std::max(size, size_t{1}), kind, alignof(T));
 }
@@ -56,9 +56,9 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   split_data_to_send_buffers(const VAL* input_2dbc,
                              size_t input_volume,
                              size_t input_lld,
-                             Buffer<size_t> send_info,
+                             NDBuffer<size_t> send_info,
                              size_t stored_size_per_rank,
-                             Buffer<VAL*> send_buffers_ptr,
+                             NDBuffer<VAL*> send_buffers_ptr,
                              size_t p_r,
                              size_t p_c,
                              size_t tile_r,
@@ -90,11 +90,11 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
 
 template <typename VAL>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
-  merge_data_to_result(Buffer<VAL> result_2dbc,
+  merge_data_to_result(NDBuffer<VAL> result_2dbc,
                        size_t volume,
-                       Buffer<size_t> recv_info,
+                       NDBuffer<size_t> recv_info,
                        size_t stored_size_per_rank,
-                       Buffer<VAL*> merge_buffers,
+                       NDBuffer<VAL*> merge_buffers,
                        size_t target_lld,
                        size_t tile_r,
                        size_t tile_c,
@@ -183,7 +183,7 @@ __device__ __inline__ std::tuple<size_t, size_t, size_t> compute_tile_info(size_
 }
 
 __device__ __inline__ std::tuple<size_t, size_t, size_t, size_t> compute_2dbc_info(
-  Buffer<size_t> info,
+  NDBuffer<size_t> info,
   size_t stored_size_per_rank,
   size_t p_r,
   size_t p_c,
@@ -289,9 +289,9 @@ __global__ void assemble_tiles_to_block_result(VAL* target,
                                                size_t target_offset_r,
                                                size_t target_offset_c,
                                                bool target_row_major,
-                                               Buffer<size_t> recv_info,
+                                               NDBuffer<size_t> recv_info,
                                                size_t stored_size_per_rank,
-                                               Buffer<VAL*> recv_buffers_ptr,
+                                               NDBuffer<VAL*> recv_buffers_ptr,
                                                size_t p_r,
                                                size_t p_c,
                                                size_t tile_r,
@@ -335,9 +335,9 @@ __global__ void assemble_tiles_to_block_result(VAL* target,
 template <typename VAL>
 __global__ void copy_to_send_buffer(const VAL* input,
                                     size_t volume,
-                                    Buffer<size_t> send_info,
+                                    NDBuffer<size_t> send_info,
                                     size_t stored_size_per_rank,
-                                    Buffer<VAL*> send_buffers_ptr,
+                                    NDBuffer<VAL*> send_buffers_ptr,
                                     bool row_major,
                                     size_t offset_r,
                                     size_t offset_c,
@@ -377,18 +377,18 @@ __global__ void copy_to_send_buffer(const VAL* input,
 }
 
 template <typename VAL>
-std::tuple<Buffer<VAL>, size_t, size_t> repartition_matrix_2dbc(const VAL* input,
-                                                                size_t volume,
-                                                                bool row_major,
-                                                                size_t offset_r,
-                                                                size_t offset_c,
-                                                                size_t lld,
-                                                                size_t p_r,
-                                                                size_t p_c,
-                                                                size_t tile_r,
-                                                                size_t tile_c,
-                                                                comm::Communicator comm_wrapper,
-                                                                TaskContext context)
+std::tuple<NDBuffer<VAL>, size_t, size_t> repartition_matrix_2dbc(const VAL* input,
+                                                                  size_t volume,
+                                                                  bool row_major,
+                                                                  size_t offset_r,
+                                                                  size_t offset_c,
+                                                                  size_t lld,
+                                                                  size_t p_r,
+                                                                  size_t p_c,
+                                                                  size_t tile_r,
+                                                                  size_t tile_c,
+                                                                  comm::Communicator comm_wrapper,
+                                                                  TaskContext context)
 {
   assert(volume == 0 || is_device_only_ptr(input));
 
@@ -408,9 +408,9 @@ std::tuple<Buffer<VAL>, size_t, size_t> repartition_matrix_2dbc(const VAL* input
   // compute sizes/lld/offset for each target rank
   size_t stored_size_per_rank = get_16b_aligned_count(BlockInfo::LAST, sizeof(size_t));
   size_t total_send_elements  = 0;
-  Buffer<size_t> send_info =
+  NDBuffer<size_t> send_info =
     create_buffer<size_t>(num_ranks * stored_size_per_rank, Memory::Z_COPY_MEM);
-  Buffer<size_t> recv_info =
+  NDBuffer<size_t> recv_info =
     create_buffer<size_t>(num_ranks * stored_size_per_rank, Memory::Z_COPY_MEM);
   for (size_t rank_c = 0; rank_c < p_c; ++rank_c) {
     auto [active_columns, offset_columns] =
@@ -451,9 +451,9 @@ std::tuple<Buffer<VAL>, size_t, size_t> repartition_matrix_2dbc(const VAL* input
   CUPYNUMERIC_CHECK_CUDA(cudaStreamSynchronize(stream));  // need Z-copy synchronized to Host
 
   // allocate send/recv buffer
-  std::vector<Buffer<VAL>> send_buffers;
+  std::vector<NDBuffer<VAL>> send_buffers;
   send_buffers.reserve(num_ranks);
-  std::vector<Buffer<VAL>> recv_buffers;
+  std::vector<NDBuffer<VAL>> recv_buffers;
   recv_buffers.reserve(num_ranks);
   size_t total_receive = 0;
   size_t target_lld    = 0;
@@ -478,7 +478,7 @@ std::tuple<Buffer<VAL>, size_t, size_t> repartition_matrix_2dbc(const VAL* input
 
   // and package data for each target rank
   if (volume > 0) {
-    Buffer<VAL*> send_buffers_ptr = create_buffer<VAL*>(num_ranks, Memory::Z_COPY_MEM);
+    NDBuffer<VAL*> send_buffers_ptr = create_buffer<VAL*>(num_ranks, Memory::Z_COPY_MEM);
     for (size_t r = 0; r < num_ranks; r++) {
       send_buffers_ptr[r] = send_buffers[r].ptr(0);
     }
@@ -538,9 +538,9 @@ std::tuple<Buffer<VAL>, size_t, size_t> repartition_matrix_2dbc(const VAL* input
   }
 
   // combine data from all buffers
-  Buffer<VAL> result_2dbc = create_non_empty_buffer<VAL>(total_receive, Memory::GPU_FB_MEM);
+  NDBuffer<VAL> result_2dbc = create_non_empty_buffer<VAL>(total_receive, Memory::GPU_FB_MEM);
   if (total_receive > 0) {
-    Buffer<VAL*> recv_buffers_ptr = create_buffer<VAL*>(num_ranks, Memory::Z_COPY_MEM);
+    NDBuffer<VAL*> recv_buffers_ptr = create_buffer<VAL*>(num_ranks, Memory::Z_COPY_MEM);
     for (size_t r = 0; r < num_ranks; r++) {
       recv_buffers_ptr[r] = recv_buffers[r].ptr(0);
     }
@@ -577,7 +577,7 @@ std::tuple<Buffer<VAL>, size_t, size_t> repartition_matrix_2dbc(const VAL* input
 
 template <typename VAL>
 void repartition_matrix_block(
-  Buffer<VAL> input_2dbc_buffer,
+  NDBuffer<VAL> input_2dbc_buffer,
   size_t input_volume,
   size_t input_lld,
   size_t local_rank,  // NOTE: this needs to correspond to communicator rank!
@@ -753,16 +753,16 @@ void repartition_matrix_block(
   size_t stored_size_per_rank = get_16b_aligned_count(BlockInfo::LAST, sizeof(size_t));
   size_t total_send_elements  = 0;
   size_t total_recv_elements  = 0;
-  Buffer<size_t> send_info =
+  NDBuffer<size_t> send_info =
     create_buffer<size_t>(num_ranks * stored_size_per_rank, Memory::Z_COPY_MEM);
-  Buffer<size_t> recv_info =
+  NDBuffer<size_t> recv_info =
     create_buffer<size_t>(num_ranks * stored_size_per_rank, Memory::Z_COPY_MEM);
 
   // send/recv buffer
 
-  std::vector<Buffer<VAL>> send_buffers;
+  std::vector<NDBuffer<VAL>> send_buffers;
   send_buffers.reserve(num_ranks);
-  std::vector<Buffer<VAL>> recv_buffers;
+  std::vector<NDBuffer<VAL>> recv_buffers;
   recv_buffers.reserve(num_ranks);
 
   size_t active_send_row_end = 0;
@@ -804,8 +804,8 @@ void repartition_matrix_block(
 
   // 3. package send data (should be blocks of data)
   if (total_send_elements > 0) {
-    VAL* input_2dbc               = input_2dbc_buffer.ptr(0);
-    Buffer<VAL*> send_buffers_ptr = create_buffer<VAL*>(num_ranks, Memory::Z_COPY_MEM);
+    VAL* input_2dbc                 = input_2dbc_buffer.ptr(0);
+    NDBuffer<VAL*> send_buffers_ptr = create_buffer<VAL*>(num_ranks, Memory::Z_COPY_MEM);
     for (size_t r = 0; r < num_ranks; r++) {
       send_buffers_ptr[r] = send_buffers[r].ptr(0);
     }
@@ -898,7 +898,7 @@ void repartition_matrix_block(
 
   // 5. merge data from recv_buffers
   if (total_recv_elements > 0) {
-    Buffer<VAL*> recv_buffers_ptr = create_buffer<VAL*>(num_ranks, Memory::Z_COPY_MEM);
+    NDBuffer<VAL*> recv_buffers_ptr = create_buffer<VAL*>(num_ranks, Memory::Z_COPY_MEM);
     for (size_t r = 0; r < num_ranks; r++) {
       recv_buffers_ptr[r] = recv_buffers[r].ptr(0);
     }
@@ -957,7 +957,7 @@ void repartition_matrix_block(
   COMPLEX64    = LEGION_TYPE_COMPLEX64,
   COMPLEX128   = LEGION_TYPE_COMPLEX128
   */
-template std::tuple<Buffer<type_of<Type::Code::BOOL>>, size_t, size_t>
+template std::tuple<NDBuffer<type_of<Type::Code::BOOL>>, size_t, size_t>
 repartition_matrix_2dbc<type_of<Type::Code::BOOL>>(const type_of<Type::Code::BOOL>*,
                                                    size_t,
                                                    bool,
@@ -970,25 +970,26 @@ repartition_matrix_2dbc<type_of<Type::Code::BOOL>>(const type_of<Type::Code::BOO
                                                    size_t,
                                                    comm::Communicator,
                                                    TaskContext context);
-template void repartition_matrix_block<type_of<Type::Code::BOOL>>(Buffer<type_of<Type::Code::BOOL>>,
-                                                                  size_t,
-                                                                  size_t,
-                                                                  size_t,
-                                                                  size_t,
-                                                                  size_t,
-                                                                  size_t,
-                                                                  size_t,
-                                                                  type_of<Type::Code::BOOL>*,
-                                                                  size_t,
-                                                                  size_t,
-                                                                  size_t,
-                                                                  size_t,
-                                                                  bool,
-                                                                  size_t,
-                                                                  size_t,
-                                                                  comm::Communicator,
-                                                                  TaskContext context);
-template std::tuple<Buffer<type_of<Type::Code::INT8>>, size_t, size_t>
+template void repartition_matrix_block<type_of<Type::Code::BOOL>>(
+  NDBuffer<type_of<Type::Code::BOOL>>,
+  size_t,
+  size_t,
+  size_t,
+  size_t,
+  size_t,
+  size_t,
+  size_t,
+  type_of<Type::Code::BOOL>*,
+  size_t,
+  size_t,
+  size_t,
+  size_t,
+  bool,
+  size_t,
+  size_t,
+  comm::Communicator,
+  TaskContext context);
+template std::tuple<NDBuffer<type_of<Type::Code::INT8>>, size_t, size_t>
 repartition_matrix_2dbc<type_of<Type::Code::INT8>>(const type_of<Type::Code::INT8>*,
                                                    size_t,
                                                    bool,
@@ -1001,25 +1002,26 @@ repartition_matrix_2dbc<type_of<Type::Code::INT8>>(const type_of<Type::Code::INT
                                                    size_t,
                                                    comm::Communicator,
                                                    TaskContext context);
-template void repartition_matrix_block<type_of<Type::Code::INT8>>(Buffer<type_of<Type::Code::INT8>>,
-                                                                  size_t,
-                                                                  size_t,
-                                                                  size_t,
-                                                                  size_t,
-                                                                  size_t,
-                                                                  size_t,
-                                                                  size_t,
-                                                                  type_of<Type::Code::INT8>*,
-                                                                  size_t,
-                                                                  size_t,
-                                                                  size_t,
-                                                                  size_t,
-                                                                  bool,
-                                                                  size_t,
-                                                                  size_t,
-                                                                  comm::Communicator,
-                                                                  TaskContext context);
-template std::tuple<Buffer<type_of<Type::Code::INT16>>, size_t, size_t>
+template void repartition_matrix_block<type_of<Type::Code::INT8>>(
+  NDBuffer<type_of<Type::Code::INT8>>,
+  size_t,
+  size_t,
+  size_t,
+  size_t,
+  size_t,
+  size_t,
+  size_t,
+  type_of<Type::Code::INT8>*,
+  size_t,
+  size_t,
+  size_t,
+  size_t,
+  bool,
+  size_t,
+  size_t,
+  comm::Communicator,
+  TaskContext context);
+template std::tuple<NDBuffer<type_of<Type::Code::INT16>>, size_t, size_t>
 repartition_matrix_2dbc<type_of<Type::Code::INT16>>(const type_of<Type::Code::INT16>*,
                                                     size_t,
                                                     bool,
@@ -1033,7 +1035,7 @@ repartition_matrix_2dbc<type_of<Type::Code::INT16>>(const type_of<Type::Code::IN
                                                     comm::Communicator,
                                                     TaskContext context);
 template void repartition_matrix_block<type_of<Type::Code::INT16>>(
-  Buffer<type_of<Type::Code::INT16>>,
+  NDBuffer<type_of<Type::Code::INT16>>,
   size_t,
   size_t,
   size_t,
@@ -1051,7 +1053,7 @@ template void repartition_matrix_block<type_of<Type::Code::INT16>>(
   size_t,
   comm::Communicator,
   TaskContext context);
-template std::tuple<Buffer<type_of<Type::Code::INT32>>, size_t, size_t>
+template std::tuple<NDBuffer<type_of<Type::Code::INT32>>, size_t, size_t>
 repartition_matrix_2dbc<type_of<Type::Code::INT32>>(const type_of<Type::Code::INT32>*,
                                                     size_t,
                                                     bool,
@@ -1065,7 +1067,7 @@ repartition_matrix_2dbc<type_of<Type::Code::INT32>>(const type_of<Type::Code::IN
                                                     comm::Communicator,
                                                     TaskContext context);
 template void repartition_matrix_block<type_of<Type::Code::INT32>>(
-  Buffer<type_of<Type::Code::INT32>>,
+  NDBuffer<type_of<Type::Code::INT32>>,
   size_t,
   size_t,
   size_t,
@@ -1083,7 +1085,7 @@ template void repartition_matrix_block<type_of<Type::Code::INT32>>(
   size_t,
   comm::Communicator,
   TaskContext context);
-template std::tuple<Buffer<type_of<Type::Code::INT64>>, size_t, size_t>
+template std::tuple<NDBuffer<type_of<Type::Code::INT64>>, size_t, size_t>
 repartition_matrix_2dbc<type_of<Type::Code::INT64>>(const type_of<Type::Code::INT64>*,
                                                     size_t,
                                                     bool,
@@ -1097,7 +1099,7 @@ repartition_matrix_2dbc<type_of<Type::Code::INT64>>(const type_of<Type::Code::IN
                                                     comm::Communicator,
                                                     TaskContext context);
 template void repartition_matrix_block<type_of<Type::Code::INT64>>(
-  Buffer<type_of<Type::Code::INT64>>,
+  NDBuffer<type_of<Type::Code::INT64>>,
   size_t,
   size_t,
   size_t,
@@ -1115,7 +1117,7 @@ template void repartition_matrix_block<type_of<Type::Code::INT64>>(
   size_t,
   comm::Communicator,
   TaskContext context);
-template std::tuple<Buffer<type_of<Type::Code::UINT8>>, size_t, size_t>
+template std::tuple<NDBuffer<type_of<Type::Code::UINT8>>, size_t, size_t>
 repartition_matrix_2dbc<type_of<Type::Code::UINT8>>(const type_of<Type::Code::UINT8>*,
                                                     size_t,
                                                     bool,
@@ -1129,7 +1131,7 @@ repartition_matrix_2dbc<type_of<Type::Code::UINT8>>(const type_of<Type::Code::UI
                                                     comm::Communicator,
                                                     TaskContext context);
 template void repartition_matrix_block<type_of<Type::Code::UINT8>>(
-  Buffer<type_of<Type::Code::UINT8>>,
+  NDBuffer<type_of<Type::Code::UINT8>>,
   size_t,
   size_t,
   size_t,
@@ -1147,7 +1149,7 @@ template void repartition_matrix_block<type_of<Type::Code::UINT8>>(
   size_t,
   comm::Communicator,
   TaskContext context);
-template std::tuple<Buffer<type_of<Type::Code::UINT16>>, size_t, size_t>
+template std::tuple<NDBuffer<type_of<Type::Code::UINT16>>, size_t, size_t>
 repartition_matrix_2dbc<type_of<Type::Code::UINT16>>(const type_of<Type::Code::UINT16>*,
                                                      size_t,
                                                      bool,
@@ -1161,7 +1163,7 @@ repartition_matrix_2dbc<type_of<Type::Code::UINT16>>(const type_of<Type::Code::U
                                                      comm::Communicator,
                                                      TaskContext context);
 template void repartition_matrix_block<type_of<Type::Code::UINT16>>(
-  Buffer<type_of<Type::Code::UINT16>>,
+  NDBuffer<type_of<Type::Code::UINT16>>,
   size_t,
   size_t,
   size_t,
@@ -1179,7 +1181,7 @@ template void repartition_matrix_block<type_of<Type::Code::UINT16>>(
   size_t,
   comm::Communicator,
   TaskContext context);
-template std::tuple<Buffer<type_of<Type::Code::UINT32>>, size_t, size_t>
+template std::tuple<NDBuffer<type_of<Type::Code::UINT32>>, size_t, size_t>
 repartition_matrix_2dbc<type_of<Type::Code::UINT32>>(const type_of<Type::Code::UINT32>*,
                                                      size_t,
                                                      bool,
@@ -1193,7 +1195,7 @@ repartition_matrix_2dbc<type_of<Type::Code::UINT32>>(const type_of<Type::Code::U
                                                      comm::Communicator,
                                                      TaskContext context);
 template void repartition_matrix_block<type_of<Type::Code::UINT32>>(
-  Buffer<type_of<Type::Code::UINT32>>,
+  NDBuffer<type_of<Type::Code::UINT32>>,
   size_t,
   size_t,
   size_t,
@@ -1211,7 +1213,7 @@ template void repartition_matrix_block<type_of<Type::Code::UINT32>>(
   size_t,
   comm::Communicator,
   TaskContext context);
-template std::tuple<Buffer<type_of<Type::Code::UINT64>>, size_t, size_t>
+template std::tuple<NDBuffer<type_of<Type::Code::UINT64>>, size_t, size_t>
 repartition_matrix_2dbc<type_of<Type::Code::UINT64>>(const type_of<Type::Code::UINT64>*,
                                                      size_t,
                                                      bool,
@@ -1225,7 +1227,7 @@ repartition_matrix_2dbc<type_of<Type::Code::UINT64>>(const type_of<Type::Code::U
                                                      comm::Communicator,
                                                      TaskContext context);
 template void repartition_matrix_block<type_of<Type::Code::UINT64>>(
-  Buffer<type_of<Type::Code::UINT64>>,
+  NDBuffer<type_of<Type::Code::UINT64>>,
   size_t,
   size_t,
   size_t,
@@ -1243,7 +1245,7 @@ template void repartition_matrix_block<type_of<Type::Code::UINT64>>(
   size_t,
   comm::Communicator,
   TaskContext context);
-template std::tuple<Buffer<type_of<Type::Code::FLOAT16>>, size_t, size_t>
+template std::tuple<NDBuffer<type_of<Type::Code::FLOAT16>>, size_t, size_t>
 repartition_matrix_2dbc<type_of<Type::Code::FLOAT16>>(const type_of<Type::Code::FLOAT16>*,
                                                       size_t,
                                                       bool,
@@ -1257,7 +1259,7 @@ repartition_matrix_2dbc<type_of<Type::Code::FLOAT16>>(const type_of<Type::Code::
                                                       comm::Communicator,
                                                       TaskContext context);
 template void repartition_matrix_block<type_of<Type::Code::FLOAT16>>(
-  Buffer<type_of<Type::Code::FLOAT16>>,
+  NDBuffer<type_of<Type::Code::FLOAT16>>,
   size_t,
   size_t,
   size_t,
@@ -1275,7 +1277,7 @@ template void repartition_matrix_block<type_of<Type::Code::FLOAT16>>(
   size_t,
   comm::Communicator,
   TaskContext context);
-template std::tuple<Buffer<type_of<Type::Code::FLOAT32>>, size_t, size_t>
+template std::tuple<NDBuffer<type_of<Type::Code::FLOAT32>>, size_t, size_t>
 repartition_matrix_2dbc<type_of<Type::Code::FLOAT32>>(const type_of<Type::Code::FLOAT32>*,
                                                       size_t,
                                                       bool,
@@ -1289,7 +1291,7 @@ repartition_matrix_2dbc<type_of<Type::Code::FLOAT32>>(const type_of<Type::Code::
                                                       comm::Communicator,
                                                       TaskContext context);
 template void repartition_matrix_block<type_of<Type::Code::FLOAT32>>(
-  Buffer<type_of<Type::Code::FLOAT32>>,
+  NDBuffer<type_of<Type::Code::FLOAT32>>,
   size_t,
   size_t,
   size_t,
@@ -1307,7 +1309,7 @@ template void repartition_matrix_block<type_of<Type::Code::FLOAT32>>(
   size_t,
   comm::Communicator,
   TaskContext context);
-template std::tuple<Buffer<type_of<Type::Code::FLOAT64>>, size_t, size_t>
+template std::tuple<NDBuffer<type_of<Type::Code::FLOAT64>>, size_t, size_t>
 repartition_matrix_2dbc<type_of<Type::Code::FLOAT64>>(const type_of<Type::Code::FLOAT64>*,
                                                       size_t,
                                                       bool,
@@ -1321,7 +1323,7 @@ repartition_matrix_2dbc<type_of<Type::Code::FLOAT64>>(const type_of<Type::Code::
                                                       comm::Communicator,
                                                       TaskContext context);
 template void repartition_matrix_block<type_of<Type::Code::FLOAT64>>(
-  Buffer<type_of<Type::Code::FLOAT64>>,
+  NDBuffer<type_of<Type::Code::FLOAT64>>,
   size_t,
   size_t,
   size_t,
@@ -1339,7 +1341,7 @@ template void repartition_matrix_block<type_of<Type::Code::FLOAT64>>(
   size_t,
   comm::Communicator,
   TaskContext context);
-template std::tuple<Buffer<type_of<Type::Code::COMPLEX64>>, size_t, size_t>
+template std::tuple<NDBuffer<type_of<Type::Code::COMPLEX64>>, size_t, size_t>
 repartition_matrix_2dbc<type_of<Type::Code::COMPLEX64>>(const type_of<Type::Code::COMPLEX64>*,
                                                         size_t,
                                                         bool,
@@ -1353,7 +1355,7 @@ repartition_matrix_2dbc<type_of<Type::Code::COMPLEX64>>(const type_of<Type::Code
                                                         comm::Communicator,
                                                         TaskContext context);
 template void repartition_matrix_block<type_of<Type::Code::COMPLEX64>>(
-  Buffer<type_of<Type::Code::COMPLEX64>>,
+  NDBuffer<type_of<Type::Code::COMPLEX64>>,
   size_t,
   size_t,
   size_t,
@@ -1371,7 +1373,7 @@ template void repartition_matrix_block<type_of<Type::Code::COMPLEX64>>(
   size_t,
   comm::Communicator,
   TaskContext context);
-template std::tuple<Buffer<type_of<Type::Code::COMPLEX128>>, size_t, size_t>
+template std::tuple<NDBuffer<type_of<Type::Code::COMPLEX128>>, size_t, size_t>
 repartition_matrix_2dbc<type_of<Type::Code::COMPLEX128>>(const type_of<Type::Code::COMPLEX128>*,
                                                          size_t,
                                                          bool,
@@ -1385,7 +1387,7 @@ repartition_matrix_2dbc<type_of<Type::Code::COMPLEX128>>(const type_of<Type::Cod
                                                          comm::Communicator,
                                                          TaskContext context);
 template void repartition_matrix_block<type_of<Type::Code::COMPLEX128>>(
-  Buffer<type_of<Type::Code::COMPLEX128>>,
+  NDBuffer<type_of<Type::Code::COMPLEX128>>,
   size_t,
   size_t,
   size_t,

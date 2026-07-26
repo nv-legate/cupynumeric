@@ -81,7 +81,7 @@ static void nonzeros(size_t volume,
   // step 2:
   // allocate output accordingly:
   //
-  std::vector<Buffer<int64_t>> results;
+  std::vector<NDBuffer<int64_t>> results;
   for (auto& output : outputs) {
     results.push_back(output.create_output_buffer<int64_t, 1>(NDPoint<1>(count_nz), true));
   }

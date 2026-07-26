@@ -30,7 +30,7 @@ static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
               ReadAcc in,
               Pitches pitches,
               NDRect rect,
-              Buffer<int32_t, 1> axes,
+              NDBuffer<int32_t, 1> axes,
               const uint32_t num_axes)
 {
   const size_t idx = global_tid_1d();

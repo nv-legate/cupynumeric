@@ -18,7 +18,6 @@
 #include "cupynumeric/sort/sort_template.inl"
 #include "cupynumeric/sort/cub_sort.h"
 #include "cupynumeric/sort/thrust_sort.h"
-#include "cupynumeric/utilities/thrust_allocator.h"
 #include "cupynumeric/utilities/thrust_util.h"
 
 #include <thrust/scan.h>
@@ -45,7 +44,7 @@ namespace cupynumeric {
 namespace {
 
 template <typename T>
-legate::Buffer<T> create_non_empty_buffer(
+legate::NDBuffer<T> create_non_empty_buffer(
   size_t size, legate::Memory::Kind kind = legate::Memory::Kind::NO_MEMKIND)
 {
   return legate::create_buffer<T>(std::max(size, size_t{1}), kind, alignof(T));
@@ -318,10 +317,10 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
 
 template <typename VAL>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
-  copy_data_to_merge_buffers(const Buffer<size_t> segment_blocks_ptr,
-                             const Buffer<size_t> size_send,
-                             const Buffer<VAL> source_values,
-                             Buffer<VAL*> target_values,
+  copy_data_to_merge_buffers(const NDBuffer<size_t> segment_blocks_ptr,
+                             const NDBuffer<size_t> size_send,
+                             const NDBuffer<VAL> source_values,
+                             NDBuffer<VAL*> target_values,
                              const size_t num_segments_l,
                              const size_t num_segments_l_aligned,
                              const size_t segment_size_l,
@@ -349,9 +348,9 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
 
 template <typename VAL>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
-  combine_buffers_no_sort(const Buffer<VAL*> source_values,
-                          const Buffer<size_t> target_offsets,
-                          Buffer<VAL> target_values,
+  combine_buffers_no_sort(const NDBuffer<VAL*> source_values,
+                          const NDBuffer<size_t> target_offsets,
+                          NDBuffer<VAL> target_values,
                           const size_t merged_size,
                           const size_t num_sort_ranks)
 {
@@ -374,15 +373,15 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
 
 template <typename VAL>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
-  copy_data_to_rebalance_buffers(const Buffer<int64_t> segment_diff_pos,
-                                 const Buffer<int64_t> send_left,
-                                 const Buffer<int64_t> send_right,
-                                 const Buffer<int64_t> send_left_pos,
-                                 const Buffer<int64_t> send_right_pos,
-                                 const Buffer<VAL> source_values,
+  copy_data_to_rebalance_buffers(const NDBuffer<int64_t> segment_diff_pos,
+                                 const NDBuffer<int64_t> send_left,
+                                 const NDBuffer<int64_t> send_right,
+                                 const NDBuffer<int64_t> send_left_pos,
+                                 const NDBuffer<int64_t> send_right_pos,
+                                 const NDBuffer<VAL> source_values,
                                  const size_t source_size,
-                                 Buffer<VAL> target_left_values,
-                                 Buffer<VAL> target_right_values,
+                                 NDBuffer<VAL> target_left_values,
+                                 NDBuffer<VAL> target_right_values,
                                  const size_t num_segments_l,
                                  const size_t segment_size_l,
                                  const size_t my_rank,
@@ -424,15 +423,15 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
 
 template <typename VAL>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
-  merge_rebalanced_buffers(const Buffer<int64_t> segment_diff_pos,
-                           const Buffer<int64_t> send_left,
-                           const Buffer<int64_t> send_right,
-                           const Buffer<int64_t> recv_left_pos,
-                           const Buffer<int64_t> recv_right_pos,
-                           const Buffer<VAL> source_values,
+  merge_rebalanced_buffers(const NDBuffer<int64_t> segment_diff_pos,
+                           const NDBuffer<int64_t> send_left,
+                           const NDBuffer<int64_t> send_right,
+                           const NDBuffer<int64_t> recv_left_pos,
+                           const NDBuffer<int64_t> recv_right_pos,
+                           const NDBuffer<VAL> source_values,
                            const size_t source_size,
-                           const Buffer<VAL> recv_left_values,
-                           const Buffer<VAL> recv_right_values,
+                           const NDBuffer<VAL> recv_left_values,
+                           const NDBuffer<VAL> recv_right_values,
                            VAL* target_values,
                            const size_t num_segments_l,
                            const size_t segment_size_l,
@@ -610,7 +609,6 @@ SegmentMergePiece<type_of<CODE>> merge_all_buffers(
   std::vector<SegmentMergePiece<type_of<CODE>>>& merge_buffers,
   bool segmented,
   bool argsort,
-  ThrustAllocator& alloc,
   cudaStream_t stream)
 {
   using VAL = type_of<CODE>;
@@ -622,7 +620,7 @@ SegmentMergePiece<type_of<CODE>> merge_all_buffers(
     // initialize target
     size_t merged_size    = 0;
     size_t num_sort_ranks = merge_buffers.size();
-    Buffer<size_t> target_offsets =
+    NDBuffer<size_t> target_offsets =
       create_non_empty_buffer<size_t>(num_sort_ranks, legate::Memory::Z_COPY_MEM);
 
     // loop comparably small -> no init kernel
@@ -637,7 +635,7 @@ SegmentMergePiece<type_of<CODE>> merge_all_buffers(
 
     // copy data into result
     {
-      Buffer<VAL*> val_buffers_ptr =
+      NDBuffer<VAL*> val_buffers_ptr =
         create_non_empty_buffer<VAL*>(num_sort_ranks, legate::Memory::Z_COPY_MEM);
       for (size_t r = 0; r < num_sort_ranks; r++) {
         val_buffers_ptr[r] = merge_buffers[r].values.ptr(0);
@@ -650,7 +648,7 @@ SegmentMergePiece<type_of<CODE>> merge_all_buffers(
       combine_buffers_no_sort<<<grid_shape, block_shape, 0, stream>>>(
         val_buffers_ptr, target_offsets, result.values, merged_size, num_sort_ranks);
       if (argsort) {
-        Buffer<int64_t*> idc_buffers_ptr =
+        NDBuffer<int64_t*> idc_buffers_ptr =
           create_non_empty_buffer<int64_t*>(num_sort_ranks, legate::Memory::Z_COPY_MEM);
         for (size_t r = 0; r < num_sort_ranks; r++) {
           idc_buffers_ptr[r] = merge_buffers[r].indices.ptr(0);
@@ -687,7 +685,7 @@ SegmentMergePiece<type_of<CODE>> merge_all_buffers(
     return result;
   } else {
     // maybe k-way merge is more efficient here...
-    auto exec_policy      = DEFAULT_POLICY(alloc).on(stream);
+    auto exec_policy      = DEFAULT_POLICY.on(stream);
     size_t num_sort_ranks = merge_buffers.size();
     std::vector<SegmentMergePiece<VAL>> destroy_queue;
     for (size_t stride = 1; stride < num_sort_ranks; stride *= 2) {
@@ -810,7 +808,6 @@ void rebalance_data(TaskContext& context,
                     size_t num_segments_l,
                     /* other */
                     bool argsort,
-                    ThrustAllocator& alloc,
                     cudaStream_t stream,
                     ncclComm_t* comm)
 {
@@ -826,7 +823,7 @@ void rebalance_data(TaskContext& context,
     }
   }
 
-  auto exec_policy = DEFAULT_POLICY(alloc).on(stream);
+  auto exec_policy = DEFAULT_POLICY.on(stream);
 
   {
     // compute diff for each segment
@@ -859,7 +856,7 @@ void rebalance_data(TaskContext& context,
 #endif
 
     // allocate target
-    Buffer<int64_t> segment_diff_buffers = create_non_empty_buffer<int64_t>(
+    NDBuffer<int64_t> segment_diff_buffers = create_non_empty_buffer<int64_t>(
       num_segments_l_aligned * num_sort_ranks, legate::Memory::GPU_FB_MEM);
 
     // communicate segment diffs
@@ -1019,7 +1016,7 @@ void rebalance_data(TaskContext& context,
         create_non_empty_buffer<VAL>(recv_right_size, legate::Memory::GPU_FB_MEM);
     }
 
-    Buffer<int64_t> segment_diff_pos =
+    NDBuffer<int64_t> segment_diff_pos =
       create_non_empty_buffer<int64_t>(num_segments_l, legate::Memory::GPU_FB_MEM);
     if (non_empty_rank) {
       // need scan of segment_diff
@@ -1434,8 +1431,7 @@ void sample_sort_nccl_nd(
   /////////////////////////////////////////////////////////////////////////////////////////////////
 
   // sort samples on device
-  auto alloc                            = ThrustAllocator(legate::Memory::GPU_FB_MEM);
-  auto exec_policy                      = DEFAULT_POLICY(alloc).on(stream);
+  auto exec_policy                      = DEFAULT_POLICY.on(stream);
   size_t num_usable_samples_per_segment = 0;
   if (volume > 0) {
     thrust::stable_sort(
@@ -1472,12 +1468,12 @@ void sample_sort_nccl_nd(
 
   // segment_blocks[r][segment]->position of data in segment for process r
   // perform blocksize wide scan on size_send[r][block*blocksize] within warp
-  Buffer<size_t> segment_blocks =
+  NDBuffer<size_t> segment_blocks =
     create_non_empty_buffer<size_t>(num_segments_l * num_sort_ranks, legate::Memory::GPU_FB_MEM);
 
   // initialize sizes to send
   const size_t num_segments_l_aligned = get_16b_aligned_count(num_segments_l + 1, sizeof(size_t));
-  Buffer<size_t> size_send            = create_non_empty_buffer<size_t>(
+  NDBuffer<size_t> size_send          = create_non_empty_buffer<size_t>(
     num_segments_l_aligned * num_sort_ranks, legate::Memory::GPU_FB_MEM);
 
   if (volume > 0) {
@@ -1506,7 +1502,7 @@ void sample_sort_nccl_nd(
   /////////////////////////////////////////////////////////////////////////////////////////////////
 
   // all2all exchange send/receive sizes
-  Buffer<size_t> size_recv = create_non_empty_buffer<size_t>(
+  NDBuffer<size_t> size_recv = create_non_empty_buffer<size_t>(
     num_segments_l_aligned * num_sort_ranks, legate::Memory::GPU_FB_MEM);
   context.concurrent_task_barrier();
   CHECK_NCCL(ncclGroupStart());
@@ -1530,9 +1526,9 @@ void sample_sort_nccl_nd(
   context.concurrent_task_barrier();
 
   // we need the amount of data to transfer on the host --> get it
-  Buffer<size_t> size_send_total =
+  NDBuffer<size_t> size_send_total =
     create_non_empty_buffer<size_t>(num_sort_ranks, legate::Memory::Z_COPY_MEM);
-  Buffer<size_t> size_recv_total =
+  NDBuffer<size_t> size_recv_total =
     create_non_empty_buffer<size_t>(num_sort_ranks, legate::Memory::Z_COPY_MEM);
   if (volume > 0) {
     CUPYNUMERIC_CHECK_CUDA(cudaMemcpy2DAsync(size_send_total.ptr(0),
@@ -1572,12 +1568,12 @@ void sample_sort_nccl_nd(
     send_buffer_pos[num_sort_ranks] = total_size;
   }
 
-  Buffer<VAL> val_send_buffers =
+  NDBuffer<VAL> val_send_buffers =
     create_non_empty_buffer<VAL>(send_buffer_pos[num_sort_ranks], legate::Memory::GPU_FB_MEM);
-  Buffer<int64_t> idc_send_buffers = create_non_empty_buffer<int64_t>(
+  NDBuffer<int64_t> idc_send_buffers = create_non_empty_buffer<int64_t>(
     argsort ? send_buffer_pos[num_sort_ranks] : 0, legate::Memory::GPU_FB_MEM);
   if (volume > 0) {
-    Buffer<VAL*> val_send_buffers_ptr =
+    NDBuffer<VAL*> val_send_buffers_ptr =
       create_non_empty_buffer<VAL*>(num_sort_ranks, legate::Memory::Z_COPY_MEM);
     for (size_t r = 0; r < num_sort_ranks; r++) {
       val_send_buffers_ptr[r] = val_send_buffers.ptr(send_buffer_pos[r]);
@@ -1597,7 +1593,7 @@ void sample_sort_nccl_nd(
                                                                        num_sort_ranks);
 
     if (argsort) {
-      Buffer<int64_t*> idc_send_buffers_ptr =
+      NDBuffer<int64_t*> idc_send_buffers_ptr =
         create_non_empty_buffer<int64_t*>(num_sort_ranks, legate::Memory::Z_COPY_MEM);
       for (size_t r = 0; r < num_sort_ranks; r++) {
         idc_send_buffers_ptr[r] = idc_send_buffers.ptr(send_buffer_pos[r]);
@@ -1750,7 +1746,7 @@ void sample_sort_nccl_nd(
 
   // now merge sort all into the result buffer
   SegmentMergePiece<VAL> merged_result =
-    merge_all_buffers<CODE>(merge_buffers, num_segments_l > 1, argsort, alloc, stream);
+    merge_all_buffers<CODE>(merge_buffers, num_segments_l > 1, argsort, stream);
 
   /////////////////////////////////////////////////////////////////////////////////////////////////
   /////////////// Part 5: re-balance data to match input/output dimensions
@@ -1768,7 +1764,6 @@ void sample_sort_nccl_nd(
                    segment_size_l,
                    num_segments_l,
                    argsort,
-                   alloc,
                    stream,
                    comm);
   } else {

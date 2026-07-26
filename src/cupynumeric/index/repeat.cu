@@ -31,7 +31,7 @@ static __global__ void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
                       const NDPoint<DIM> origin,
                       const int32_t axis,
                       const size_t iters,
-                      Buffer<int64_t> offsets)
+                      NDBuffer<int64_t> offsets)
 {
   uint64_t value = 0;
   for (size_t idx = 0; idx < iters; idx++) {
@@ -70,10 +70,10 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
 
 template <typename VAL, int DIM>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
-  repeat_kernel(Buffer<VAL, DIM> out,
+  repeat_kernel(NDBuffer<VAL, DIM> out,
                 const AccessorRO<VAL, DIM> in,
                 const AccessorRO<int64_t, DIM> repeats,
-                Buffer<int64_t> offsets,
+                NDBuffer<int64_t> offsets,
                 const int32_t axis,
                 const NDPoint<DIM> in_lo,
                 const Pitches<DIM - 1> pitches,

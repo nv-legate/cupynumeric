@@ -46,7 +46,7 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
 }
 
 template <typename VAL>
-using Piece = std::pair<Buffer<VAL>, size_t>;
+using Piece = std::pair<NDBuffer<VAL>, size_t>;
 
 auto get_aligned_size = [](auto size) { return std::max<size_t>(16, (size + 15) / 16 * 16); };
 

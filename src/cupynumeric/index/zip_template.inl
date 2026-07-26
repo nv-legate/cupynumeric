@@ -120,7 +120,7 @@ static void zip_template(TaskContext& context)
 template <typename Output, int DIM, int N>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   index_bounds_check_kernel(Output out,
-                            const Buffer<AccessorRO<int64_t, DIM>, 1> index_arrays,
+                            const NDBuffer<AccessorRO<int64_t, DIM>, 1> index_arrays,
                             const int64_t volume,
                             const int64_t iters,
                             const NDRect<DIM> rect,
@@ -151,7 +151,7 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
 // corresponding extent in `shape`.
 template <int DIM, int N>
 [[nodiscard]] inline bool check_index_arrays_out_of_bounds(
-  const Buffer<AccessorRO<int64_t, DIM>, 1>& index_arrays,
+  const NDBuffer<AccessorRO<int64_t, DIM>, 1>& index_arrays,
   const int64_t volume,
   const NDRect<DIM>& rect,
   const Pitches<DIM - 1>& pitches,

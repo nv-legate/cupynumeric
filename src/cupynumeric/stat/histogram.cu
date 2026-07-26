@@ -23,7 +23,6 @@
 #include "cupynumeric/stat/histogram_impl.h"
 
 #include "cupynumeric/utilities/thrust_util.h"
-#include <cupynumeric/utilities/thrust_allocator.h>
 
 #include <tuple>
 
@@ -64,9 +63,8 @@ struct HistogramImplBody<VariantKind::GPU, CODE> {
                   const AccessorRD<SumReduction<WeightType>, true, 1>& result,
                   const NDRect<1>& result_rect) const
   {
-    auto alloc   = ThrustAllocator(Memory::Kind::GPU_FB_MEM);
     auto stream  = context.get_task_stream();
-    auto exe_pol = DEFAULT_POLICY(alloc).on(stream);
+    auto exe_pol = DEFAULT_POLICY.on(stream);
 
     detail::histogram_wrapper(exe_pol,
                               src,

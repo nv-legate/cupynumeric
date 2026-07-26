@@ -18,7 +18,6 @@
 
 #include <cupynumeric/stat/detail/histogramdd_using_thrust.h>
 #include <cupynumeric/stat/histogramdd.h>
-#include <cupynumeric/utilities/thrust_allocator.h>
 
 namespace cupynumeric {
 using namespace legate;
@@ -26,10 +25,8 @@ using namespace legate;
 void HistogramDDTask::cpu_variant(TaskContext context)
 {
   auto memkind = Memory::Kind::SYSTEM_MEM;
-  auto alloc   = ThrustAllocator(memkind);
-  auto policy  = thrust::host(alloc);
 
-  detail::histogramdd_using_thrust(context, policy, memkind);
+  detail::histogramdd_using_thrust(context, thrust::host, memkind);
 }
 
 /* static */ std::optional<std::size_t> HistogramDDTask::allocation_pool_size(

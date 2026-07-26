@@ -23,7 +23,7 @@ namespace cupynumeric {
 template <int DIM, int N, size_t... Is>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   zip_kernel(const AccessorWO<NDPoint<N>, DIM> out,
-             const Buffer<AccessorRO<int64_t, DIM>, 1> index_arrays,
+             const NDBuffer<AccessorRO<int64_t, DIM>, 1> index_arrays,
              const NDRect<DIM> rect,
              const Pitches<DIM - 1> pitches,
              const size_t volume,
@@ -45,7 +45,7 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
 template <int DIM, int N, size_t... Is>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   zip_kernel_dense(NDPoint<N>* out,
-                   const Buffer<const int64_t*, 1> index_arrays,
+                   const NDBuffer<const int64_t*, 1> index_arrays,
                    const NDRect<DIM> rect,
                    const size_t volume,
                    const NDPoint<N> shape,
@@ -65,7 +65,7 @@ __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
 template <int DIM, int N>
 __global__ static void __launch_bounds__(THREADS_PER_BLOCK, MIN_CTAS_PER_SM)
   zip_kernel(const AccessorWO<NDPoint<N>, DIM> out,
-             const Buffer<AccessorRO<int64_t, DIM>, 1> index_arrays,
+             const NDBuffer<AccessorRO<int64_t, DIM>, 1> index_arrays,
              const NDRect<DIM> rect,
              const Pitches<DIM - 1> pitches,
              const int64_t narrays,

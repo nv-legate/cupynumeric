@@ -178,7 +178,7 @@ struct DensePointLoader {
 // the NDPoint<N> they would have written.
 template <int DIM_output, int N>
 struct ZippedAccessorPointLoader {
-  Buffer<AccessorRO<int64_t, DIM_output>, 1> index_accs;
+  NDBuffer<AccessorRO<int64_t, DIM_output>, 1> index_accs;
   Pitches<DIM_output - 1> pitches;
   legate::NDPoint<DIM_output> lo;
   int64_t narrays;
@@ -191,7 +191,7 @@ struct ZippedAccessorPointLoader {
     const auto p = pitches.unflatten(flat_idx, lo);
     return build_source_point<DIM_output, N>(
       p,
-      SparseIndexLoader<DIM_output, Buffer<AccessorRO<int64_t, DIM_output>, 1>>{index_accs},
+      SparseIndexLoader<DIM_output, NDBuffer<AccessorRO<int64_t, DIM_output>, 1>>{index_accs},
       flat_idx,
       narrays,
       key_dim,
@@ -203,7 +203,7 @@ struct ZippedAccessorPointLoader {
 
 template <int DIM_output, int N>
 struct ZippedDensePointLoader {
-  Buffer<const int64_t*, 1> index_ptrs;
+  NDBuffer<const int64_t*, 1> index_ptrs;
   Pitches<DIM_output - 1> pitches;
   legate::NDPoint<DIM_output> lo;
   int64_t narrays;
@@ -219,7 +219,7 @@ struct ZippedDensePointLoader {
     }
     return build_source_point<DIM_output, N>(
       p,
-      DenseIndexLoader<DIM_output, Buffer<const int64_t*, 1>>{index_ptrs},
+      DenseIndexLoader<DIM_output, NDBuffer<const int64_t*, 1>>{index_ptrs},
       flat_idx,
       narrays,
       key_dim,
@@ -259,8 +259,8 @@ struct PointIndexLoaderProvider {
 
 template <int DIM_input, int DIM_output>
 struct FusedIndexLoaderProvider {
-  Buffer<AccessorRO<int64_t, DIM_output>, 1> index_accs;
-  Buffer<const int64_t*, 1> index_ptrs;
+  NDBuffer<AccessorRO<int64_t, DIM_output>, 1> index_accs;
+  NDBuffer<const int64_t*, 1> index_ptrs;
   bool dense;
   Pitches<DIM_output - 1> pitches;
   legate::NDPoint<DIM_output> lo;
@@ -302,8 +302,8 @@ struct LinearizedRectInfo {
 
 // Builds pre-computed strides for linearizing points into offsets.
 template <int DIM_input>
-[[nodiscard]] Buffer<LinearizedRectInfo<DIM_input>> build_linearized_rect_infos(
-  const Buffer<int8_t>& source_rects, size_t num_ranks, cudaStream_t stream)
+[[nodiscard]] NDBuffer<LinearizedRectInfo<DIM_input>> build_linearized_rect_infos(
+  const NDBuffer<int8_t>& source_rects, size_t num_ranks, cudaStream_t stream)
 {
   std::vector<LinearizedRectInfo<DIM_input>> h_rect_infos(num_ranks);
   const size_t info_bytes = num_ranks * sizeof(LinearizedRectInfo<DIM_input>);
@@ -334,7 +334,7 @@ template <int DIM_input>
 // `source_rects`, so this decision is identical on all ranks and needs no
 // extra coordination.
 template <int DIM_partition>
-[[nodiscard]] bool partition_offsets_fit_uint32(const Buffer<int8_t>& source_rects,
+[[nodiscard]] bool partition_offsets_fit_uint32(const NDBuffer<int8_t>& source_rects,
                                                 size_t num_ranks)
 {
   // `source_rects` is Z_COPY memory (pinned host, mapped to the GPU) and the
@@ -377,7 +377,7 @@ inline void compute_histogram(const int* samples,
   cub::DeviceHistogram::HistogramEven(
     nullptr, temp_bytes, samples, histogram, num_bins + 1, 0, num_bins, num_samples, stream);
 
-  Buffer<int8_t> temp_storage;
+  NDBuffer<int8_t> temp_storage;
 
   if (temp_bytes > 0) {
     temp_storage = create_buffer<int8_t>(temp_bytes, Memory::Kind::GPU_FB_MEM);
@@ -476,7 +476,7 @@ struct ShuffleDescriptor {
 // (partition_rect = local output rect). The returned Z_COPY buffer holds an
 // array of `num_ranks` NDRect<DIM_partition> values, one per rank, in rank order.
 template <int DIM_partition>
-[[nodiscard]] Buffer<int8_t> allgather_partition_rects(
+[[nodiscard]] NDBuffer<int8_t> allgather_partition_rects(
   TaskContext& context,
   const legate::NDRect<DIM_partition>& partition_rect,
   ncclComm_t* nccl_comm,
@@ -1292,8 +1292,8 @@ inline void unpack_recv_into_output(
 //   total_round_send - sum of chunk_send_counts.
 //   total_round_recv - sum of chunk_recv_counts.
 struct RoundSchedule {
-  Buffer<unsigned long long> within_round_send_prefix;
-  Buffer<unsigned long long> peer_src_offsets;
+  NDBuffer<unsigned long long> within_round_send_prefix;
+  NDBuffer<unsigned long long> peer_src_offsets;
 
   std::vector<unsigned long long> chunk_send_counts;
   std::vector<unsigned long long> chunk_recv_counts;

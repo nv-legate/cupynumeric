@@ -45,7 +45,7 @@ inline bool is_dense_row_major(const NDPoint<DIM>& strides,
 
 // Loads index values from a per-dim accessor at a NDPoint<DIM>. Storage is
 // templated so the same struct works for std::vector<AccessorRO<...>> on the
-// CPU/OMP path and Buffer<AccessorRO<...>, 1> on the GPU path.
+// CPU/OMP path and NDBuffer<AccessorRO<...>, 1> on the GPU path.
 template <int DIM, typename Storage>
 struct SparseIndexLoader {
   Storage index_arrays;
@@ -57,7 +57,7 @@ struct SparseIndexLoader {
 };
 
 // Loads index values from per-dim raw int64_t pointers using a flat index.
-// Storage may be std::vector<const int64_t*> or Buffer<const int64_t*, 1>.
+// Storage may be std::vector<const int64_t*> or NDBuffer<const int64_t*, 1>.
 template <int DIM, typename Storage>
 struct DenseIndexLoader {
   Storage index_ptrs;

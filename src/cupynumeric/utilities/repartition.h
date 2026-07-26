@@ -37,7 +37,7 @@ enum BlockInfo {
  * returns tuple(buffer, volume, lld)
  */
 template <typename VAL>
-[[nodiscard]] std::tuple<legate::Buffer<VAL>, size_t, size_t> repartition_matrix_2dbc(
+[[nodiscard]] std::tuple<legate::NDBuffer<VAL>, size_t, size_t> repartition_matrix_2dbc(
   // dense input data block (only GPU mem supported)
   const VAL* input,
   size_t volume,
@@ -65,7 +65,7 @@ template <typename VAL>
 void repartition_matrix_block(
   // dense input data block (only GPU mem supported)
   // will be released as soon as consumed
-  legate::Buffer<VAL> input_2dbc,
+  legate::NDBuffer<VAL> input_2dbc,
   size_t input_volume,
   size_t input_lld,
   // should match NCCL rank and 2dbc ID column major

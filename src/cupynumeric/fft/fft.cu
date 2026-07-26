@@ -53,7 +53,7 @@ __host__ static inline dim_t fft_batch_size(size_t full_workarea_bytes,
 
 // Bind a single work area, sized for the largest of the provided plans, to each of them.
 __host__ static inline void fft_set_workarea(std::initializer_list<cufftContext*> ctxs,
-                                             Buffer<uint8_t>& buffer,
+                                             NDBuffer<uint8_t>& buffer,
                                              size_t& buffer_size)
 {
   size_t need = 0;
@@ -264,7 +264,7 @@ __host__ static inline void cufft_batched_subset(AccessorWO<INOUT_TYPE, DIM> out
   const INOUT_TYPE* in_base = static_cast<const INOUT_TYPE*>(in_ptr);
   INOUT_TYPE* out_base      = out.ptr(out_rect.lo);
 
-  Buffer<uint8_t> workarea_buffer;
+  NDBuffer<uint8_t> workarea_buffer;
   size_t workarea_size = 0;
   auto cufft_context   = get_cufft_plan(
     (cufftType)type, cufftPlanParams(m, n, n, istride, idist, n, istride, idist, batch), stream);
@@ -310,7 +310,7 @@ __host__ static inline void cufft_over_axes_c2c(INOUT_TYPE* out,
       out, in, num_elements * sizeof(INOUT_TYPE), cudaMemcpyDeviceToDevice, stream));
   }
 
-  Buffer<uint8_t> workarea_buffer;
+  NDBuffer<uint8_t> workarea_buffer;
   size_t workarea_size = 0;
   for (auto& axis : axes) {
     // Single axis dimensions / strides
@@ -475,7 +475,7 @@ __host__ static inline void cufft_r2c_c2r(OUTPUT_TYPE* out,
   // scratch buffer (one slice's worth of real data) so cuFFT always sees a
   // complex-aligned real base.
   const bool stage_real = (num_slices > 1) && (real_offset % 2 != 0);
-  Buffer<uint8_t> stage_buffer;
+  NDBuffer<uint8_t> stage_buffer;
   INPUT_TYPE* in_real_stage   = nullptr;
   OUTPUT_TYPE* out_real_stage = nullptr;
   if (stage_real) {
@@ -489,7 +489,7 @@ __host__ static inline void cufft_r2c_c2r(OUTPUT_TYPE* out,
     }
   }
 
-  Buffer<uint8_t> workarea_buffer;
+  NDBuffer<uint8_t> workarea_buffer;
   size_t workarea_size = 0;
 
   // At most two distinct chunk sizes occur across all slices: the full chunk (sub_batch)

@@ -17,7 +17,6 @@
 #include <cupynumeric/stat/detail/histogramdd_using_thrust.h>
 #include <cupynumeric/stat/histogramdd.h>
 #include <cupynumeric/utilities/thrust_util.h>
-#include <cupynumeric/utilities/thrust_allocator.h>
 
 namespace cupynumeric {
 using namespace legate;
@@ -25,8 +24,7 @@ using namespace legate;
 void HistogramDDTask::gpu_variant(TaskContext context)
 {
   auto memkind = Memory::Kind::GPU_FB_MEM;
-  auto alloc   = ThrustAllocator(memkind);
-  auto policy  = DEFAULT_POLICY(alloc).on(context.get_task_stream());
+  auto policy  = DEFAULT_POLICY.on(context.get_task_stream());
 
   detail::histogramdd_using_thrust(context, policy, memkind);
 }
