@@ -33,10 +33,9 @@ constexpr auto get_16b_aligned_count = [](auto count, auto element_bytes) {
 };
 
 template <typename T>
-NDBuffer<T> create_non_empty_buffer(size_t size,
-                                    legate::Memory::Kind kind = legate::Memory::Kind::NO_MEMKIND)
+NDBuffer<T> create_non_empty_buffer(size_t size, std::optional<StoreTarget> target = std::nullopt)
 {
-  return create_buffer<T>(std::max(size, size_t{1}), kind, alignof(T));
+  return create_buffer<T>(std::max(size, size_t{1}), target, alignof(T));
 }
 
 const auto is_device_only_ptr = [](const void* ptr) {
@@ -409,9 +408,9 @@ std::tuple<NDBuffer<VAL>, size_t, size_t> repartition_matrix_2dbc(const VAL* inp
   size_t stored_size_per_rank = get_16b_aligned_count(BlockInfo::LAST, sizeof(size_t));
   size_t total_send_elements  = 0;
   NDBuffer<size_t> send_info =
-    create_buffer<size_t>(num_ranks * stored_size_per_rank, Memory::Z_COPY_MEM);
+    create_buffer<size_t>(num_ranks * stored_size_per_rank, StoreTarget::ZCMEM);
   NDBuffer<size_t> recv_info =
-    create_buffer<size_t>(num_ranks * stored_size_per_rank, Memory::Z_COPY_MEM);
+    create_buffer<size_t>(num_ranks * stored_size_per_rank, StoreTarget::ZCMEM);
   for (size_t rank_c = 0; rank_c < p_c; ++rank_c) {
     auto [active_columns, offset_columns] =
       elements_for_rank_in_dimension(num_cols, offset_c, rank_c, p_c, tile_c);
@@ -462,7 +461,7 @@ std::tuple<NDBuffer<VAL>, size_t, size_t> repartition_matrix_2dbc(const VAL* inp
       auto glob_rank = rank_r + rank_c * p_r;  // target ranks are col major
       assert(send_buffers.size() == glob_rank);
       send_buffers.emplace_back(create_non_empty_buffer<VAL>(
-        send_info[glob_rank * stored_size_per_rank + BlockInfo::TOTAL_SIZE], Memory::GPU_FB_MEM));
+        send_info[glob_rank * stored_size_per_rank + BlockInfo::TOTAL_SIZE], StoreTarget::FBMEM));
       auto receive_size = recv_info[glob_rank * stored_size_per_rank + BlockInfo::TOTAL_SIZE];
       if (receive_size > 0) {
         target_lld =
@@ -472,13 +471,13 @@ std::tuple<NDBuffer<VAL>, size_t, size_t> repartition_matrix_2dbc(const VAL* inp
       }
       total_receive += receive_size;
       assert(recv_buffers.size() == glob_rank);
-      recv_buffers.emplace_back(create_non_empty_buffer<VAL>(receive_size, Memory::GPU_FB_MEM));
+      recv_buffers.emplace_back(create_non_empty_buffer<VAL>(receive_size, StoreTarget::FBMEM));
     }
   }
 
   // and package data for each target rank
   if (volume > 0) {
-    NDBuffer<VAL*> send_buffers_ptr = create_buffer<VAL*>(num_ranks, Memory::Z_COPY_MEM);
+    NDBuffer<VAL*> send_buffers_ptr = create_buffer<VAL*>(num_ranks, StoreTarget::ZCMEM);
     for (size_t r = 0; r < num_ranks; r++) {
       send_buffers_ptr[r] = send_buffers[r].ptr(0);
     }
@@ -538,9 +537,9 @@ std::tuple<NDBuffer<VAL>, size_t, size_t> repartition_matrix_2dbc(const VAL* inp
   }
 
   // combine data from all buffers
-  NDBuffer<VAL> result_2dbc = create_non_empty_buffer<VAL>(total_receive, Memory::GPU_FB_MEM);
+  NDBuffer<VAL> result_2dbc = create_non_empty_buffer<VAL>(total_receive, StoreTarget::FBMEM);
   if (total_receive > 0) {
-    NDBuffer<VAL*> recv_buffers_ptr = create_buffer<VAL*>(num_ranks, Memory::Z_COPY_MEM);
+    NDBuffer<VAL*> recv_buffers_ptr = create_buffer<VAL*>(num_ranks, StoreTarget::ZCMEM);
     for (size_t r = 0; r < num_ranks; r++) {
       recv_buffers_ptr[r] = recv_buffers[r].ptr(0);
     }
@@ -612,11 +611,11 @@ void repartition_matrix_block(
   size_t target_p_c_valid = 0;
 
   // 1. communicate global offsets
-  auto offsets_r = create_buffer<size_t>(num_ranks, Memory::Z_COPY_MEM);
-  auto offsets_c = create_buffer<size_t>(num_ranks, Memory::Z_COPY_MEM);
+  auto offsets_r = create_buffer<size_t>(num_ranks, StoreTarget::ZCMEM);
+  auto offsets_c = create_buffer<size_t>(num_ranks, StoreTarget::ZCMEM);
   // for now we need to exchange all offsets
   {
-    auto offsets                = create_buffer<size_t>(2 * num_ranks, Memory::Z_COPY_MEM);
+    auto offsets                = create_buffer<size_t>(2 * num_ranks, StoreTarget::ZCMEM);
     offsets[2 * local_rank]     = num_target_rows > 0 ? target_offset_r + num_target_rows : 0;
     offsets[2 * local_rank + 1] = num_target_cols > 0 ? target_offset_c + num_target_cols : 0;
     CHECK_NCCL(
@@ -754,9 +753,9 @@ void repartition_matrix_block(
   size_t total_send_elements  = 0;
   size_t total_recv_elements  = 0;
   NDBuffer<size_t> send_info =
-    create_buffer<size_t>(num_ranks * stored_size_per_rank, Memory::Z_COPY_MEM);
+    create_buffer<size_t>(num_ranks * stored_size_per_rank, StoreTarget::ZCMEM);
   NDBuffer<size_t> recv_info =
-    create_buffer<size_t>(num_ranks * stored_size_per_rank, Memory::Z_COPY_MEM);
+    create_buffer<size_t>(num_ranks * stored_size_per_rank, StoreTarget::ZCMEM);
 
   // send/recv buffer
 
@@ -795,7 +794,7 @@ void repartition_matrix_block(
           active_send_column_start;
         assert(send_buffers.size() == other_rank);
         send_buffers.emplace_back(
-          create_non_empty_buffer<VAL>(send_elements_for_rank, Memory::GPU_FB_MEM));
+          create_non_empty_buffer<VAL>(send_elements_for_rank, StoreTarget::FBMEM));
       }
     }
   }
@@ -805,7 +804,7 @@ void repartition_matrix_block(
   // 3. package send data (should be blocks of data)
   if (total_send_elements > 0) {
     VAL* input_2dbc                 = input_2dbc_buffer.ptr(0);
-    NDBuffer<VAL*> send_buffers_ptr = create_buffer<VAL*>(num_ranks, Memory::Z_COPY_MEM);
+    NDBuffer<VAL*> send_buffers_ptr = create_buffer<VAL*>(num_ranks, StoreTarget::ZCMEM);
     for (size_t r = 0; r < num_ranks; r++) {
       send_buffers_ptr[r] = send_buffers[r].ptr(0);
     }
@@ -867,7 +866,7 @@ void repartition_matrix_block(
         active_recv_column_start;
       assert(other_rank == recv_buffers.size());
       recv_buffers.emplace_back(
-        create_non_empty_buffer<VAL>(recv_elements_for_rank, Memory::GPU_FB_MEM));
+        create_non_empty_buffer<VAL>(recv_elements_for_rank, StoreTarget::FBMEM));
     }
   }
 
@@ -898,7 +897,7 @@ void repartition_matrix_block(
 
   // 5. merge data from recv_buffers
   if (total_recv_elements > 0) {
-    NDBuffer<VAL*> recv_buffers_ptr = create_buffer<VAL*>(num_ranks, Memory::Z_COPY_MEM);
+    NDBuffer<VAL*> recv_buffers_ptr = create_buffer<VAL*>(num_ranks, StoreTarget::ZCMEM);
     for (size_t r = 0; r < num_ranks; r++) {
       recv_buffers_ptr[r] = recv_buffers[r].ptr(0);
     }

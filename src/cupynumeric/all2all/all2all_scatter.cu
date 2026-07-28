@@ -84,10 +84,9 @@ void global_all2all_scatter_impl(TaskContext& context,
   // always valid. All downstream consumers are already guarded by the real
   // `local_index_count`, so the extra slot is never read.
   const size_t request_alloc_count = std::max<size_t>(num_requests, 1);
-  auto request_positions = create_buffer<uint64_t>(request_alloc_count, Memory::Kind::GPU_FB_MEM);
-  auto target_ranks      = create_buffer<int>(request_alloc_count, Memory::Kind::GPU_FB_MEM);
-  auto send_offsets_per_rank =
-    create_buffer<unsigned long long>(num_ranks, Memory::Kind::Z_COPY_MEM);
+  auto request_positions     = create_buffer<uint64_t>(request_alloc_count, StoreTarget::FBMEM);
+  auto target_ranks          = create_buffer<int>(request_alloc_count, StoreTarget::FBMEM);
+  auto send_offsets_per_rank = create_buffer<unsigned long long>(num_ranks, StoreTarget::ZCMEM);
 
   if (num_requests > 0) {
     CUPYNUMERIC_CHECK_CUDA(

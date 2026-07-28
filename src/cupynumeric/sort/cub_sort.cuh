@@ -45,7 +45,7 @@ void cub_local_sort(const VAL* values_in,
   NDBuffer<VAL> keys_in;
   const VAL* values_in_cub = values_in;
   if (values_in == values_out) {
-    keys_in       = create_buffer<VAL>(volume, Memory::Kind::GPU_FB_MEM);
+    keys_in       = create_buffer<VAL>(volume, StoreTarget::FBMEM);
     values_in_cub = keys_in.ptr(0);
     CUPYNUMERIC_CHECK_CUDA(cudaMemcpyAsync(
       keys_in.ptr(0), values_out, sizeof(VAL) * volume, cudaMemcpyDeviceToDevice, stream));
@@ -59,8 +59,7 @@ void cub_local_sort(const VAL* values_in,
       // sort (initial call to compute buffer size)
       cub::DeviceRadixSort::SortKeys(
         nullptr, temp_storage_bytes, values_in_cub, values_out, volume, 0, sizeof(VAL) * 8, stream);
-      auto temp_storage =
-        create_buffer<unsigned char>(temp_storage_bytes, Memory::Kind::GPU_FB_MEM);
+      auto temp_storage = create_buffer<unsigned char>(temp_storage_bytes, StoreTarget::FBMEM);
       cub::DeviceRadixSort::SortKeys(temp_storage.ptr(0),
                                      temp_storage_bytes,
                                      values_in_cub,
@@ -89,8 +88,7 @@ void cub_local_sort(const VAL* values_in,
                                               0,
                                               sizeof(VAL) * 8,
                                               stream);
-      auto temp_storage =
-        create_buffer<unsigned char>(temp_storage_bytes, Memory::Kind::GPU_FB_MEM);
+      auto temp_storage = create_buffer<unsigned char>(temp_storage_bytes, StoreTarget::FBMEM);
 
       cub::DeviceSegmentedRadixSort::SortKeys(temp_storage.ptr(0),
                                               temp_storage_bytes,
@@ -109,7 +107,7 @@ void cub_local_sort(const VAL* values_in,
     NDBuffer<int64_t> idx_in;
     const int64_t* indices_in_cub = indices_in;
     if (indices_in == indices_out) {
-      idx_in         = create_buffer<int64_t>(volume, Memory::Kind::GPU_FB_MEM);
+      idx_in         = create_buffer<int64_t>(volume, StoreTarget::FBMEM);
       indices_in_cub = idx_in.ptr(0);
       CUPYNUMERIC_CHECK_CUDA(cudaMemcpyAsync(
         idx_in.ptr(0), indices_out, sizeof(int64_t) * volume, cudaMemcpyDeviceToDevice, stream));
@@ -128,8 +126,7 @@ void cub_local_sort(const VAL* values_in,
                                       sizeof(VAL) * 8,
                                       stream);
 
-      auto temp_storage =
-        create_buffer<unsigned char>(temp_storage_bytes, Memory::Kind::GPU_FB_MEM);
+      auto temp_storage = create_buffer<unsigned char>(temp_storage_bytes, StoreTarget::FBMEM);
 
       cub::DeviceRadixSort::SortPairs(temp_storage.ptr(0),
                                       temp_storage_bytes,
@@ -164,8 +161,7 @@ void cub_local_sort(const VAL* values_in,
                                                sizeof(VAL) * 8,
                                                stream);
 
-      auto temp_storage =
-        create_buffer<unsigned char>(temp_storage_bytes, Memory::Kind::GPU_FB_MEM);
+      auto temp_storage = create_buffer<unsigned char>(temp_storage_bytes, StoreTarget::FBMEM);
 
       cub::DeviceSegmentedRadixSort::SortPairs(temp_storage.ptr(0),
                                                temp_storage_bytes,

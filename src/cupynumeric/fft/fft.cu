@@ -69,7 +69,7 @@ __host__ static inline void fft_set_workarea(std::initializer_list<cufftContext*
     if (buffer_size > 0) {
       buffer.destroy();
     }
-    buffer      = create_buffer<uint8_t>(need, Memory::Kind::GPU_FB_MEM);
+    buffer      = create_buffer<uint8_t>(need, StoreTarget::FBMEM);
     buffer_size = need;
   }
   for (auto* ctx : ctxs) {
@@ -148,8 +148,7 @@ __host__ static inline void cufft_operation(AccessorWO<OUTPUT_TYPE, DIM> out,
     (cufftType)type, cufftPlanParams(DIM, n, inembed, 1, 1, onembed, 1, 1, 1), stream);
 
   if (cufft_context.workareaSize() > 0) {
-    auto workarea_buffer =
-      create_buffer<uint8_t>(cufft_context.workareaSize(), Memory::Kind::GPU_FB_MEM);
+    auto workarea_buffer = create_buffer<uint8_t>(cufft_context.workareaSize(), StoreTarget::FBMEM);
     CHECK_CUFFT(cufftSetWorkArea(cufft_context.handle(), workarea_buffer.ptr(0)));
   }
 
@@ -157,7 +156,7 @@ __host__ static inline void cufft_operation(AccessorWO<OUTPUT_TYPE, DIM> out,
   if (in.is_dense_row_major(in_rect)) {
     in_ptr = in.ptr(in_rect.lo);
   } else {
-    auto buffer = create_buffer<INPUT_TYPE, DIM>(fft_size_in, Memory::Kind::GPU_FB_MEM);
+    auto buffer = create_buffer<INPUT_TYPE, DIM>(fft_size_in, StoreTarget::FBMEM);
     in_ptr      = buffer.ptr(zero);
     copy_into_buffer((INPUT_TYPE*)in_ptr, in, in_rect, in_rect.volume(), stream);
   }
@@ -257,7 +256,7 @@ __host__ static inline void cufft_batched_subset(AccessorWO<INOUT_TYPE, DIM> out
   if (in.is_dense_row_major(in_rect)) {
     in_ptr = in.ptr(in_rect.lo);
   } else {
-    auto buffer = create_buffer<INOUT_TYPE, DIM>(fft_size, Memory::Kind::GPU_FB_MEM);
+    auto buffer = create_buffer<INOUT_TYPE, DIM>(fft_size, StoreTarget::FBMEM);
     in_ptr      = buffer.ptr(NDPoint<DIM>::zeroes());
     copy_into_buffer((INOUT_TYPE*)in_ptr, in, in_rect, in_rect.volume(), stream);
   }
@@ -480,8 +479,8 @@ __host__ static inline void cufft_r2c_c2r(OUTPUT_TYPE* out,
   OUTPUT_TYPE* out_real_stage = nullptr;
   if (stage_real) {
     const size_t real_elem = real_is_input ? sizeof(INPUT_TYPE) : sizeof(OUTPUT_TYPE);
-    stage_buffer           = create_buffer<uint8_t>(static_cast<size_t>(real_offset) * real_elem,
-                                          Memory::Kind::GPU_FB_MEM);
+    stage_buffer =
+      create_buffer<uint8_t>(static_cast<size_t>(real_offset) * real_elem, StoreTarget::FBMEM);
     if (real_is_input) {
       in_real_stage = reinterpret_cast<INPUT_TYPE*>(stage_buffer.ptr(0));
     } else {
@@ -583,7 +582,7 @@ __host__ static inline void cufft_over_axes(AccessorWO<OUTPUT_TYPE, DIM> out,
       // utilize out as temporary store for c2c
       in_ptr = (INPUT_TYPE*)out.ptr(out_rect.lo);
     } else {
-      auto input_buffer = create_buffer<INPUT_TYPE, DIM>(fft_size_in, Memory::Kind::GPU_FB_MEM);
+      auto input_buffer = create_buffer<INPUT_TYPE, DIM>(fft_size_in, StoreTarget::FBMEM);
       in_ptr            = input_buffer.ptr(NDPoint<DIM>::zeroes());
     }
     copy_into_buffer<DIM, INPUT_TYPE>(in_ptr, in, in_rect, num_elements_in, stream);

@@ -23,7 +23,7 @@ using namespace legate;
 
 void HistogramDDTask::gpu_variant(TaskContext context)
 {
-  auto memkind = Memory::Kind::GPU_FB_MEM;
+  auto memkind = StoreTarget::FBMEM;
   auto policy  = DEFAULT_POLICY.on(context.get_task_stream());
 
   detail::histogramdd_using_thrust(context, policy, memkind);

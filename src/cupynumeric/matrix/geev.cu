@@ -79,7 +79,7 @@ static inline void geev_template(DataType valTypeC,
 
   bool compute_evs = ev != nullptr;
 
-  auto a_copy = create_buffer<VAL>(m * m, Memory::Kind::GPU_FB_MEM);
+  auto a_copy = create_buffer<VAL>(m * m, StoreTarget::FBMEM);
 
   CUPYNUMERIC_CHECK_CUDA(
     cudaMemcpyAsync(a_copy.ptr(0), a, m * m * sizeof(VAL), cudaMemcpyDeviceToDevice, stream));
@@ -108,9 +108,9 @@ static inline void geev_template(DataType valTypeC,
     &lwork_device,
     &lwork_host));
 
-  auto buffer = create_buffer<char>(lwork_device, Memory::Kind::GPU_FB_MEM);
+  auto buffer = create_buffer<char>(lwork_device, StoreTarget::FBMEM);
   std::vector<char> buffer_host(std::max(1ul, lwork_host));
-  auto info = create_buffer<int32_t>(1, Memory::Kind::Z_COPY_MEM);
+  auto info = create_buffer<int32_t>(1, StoreTarget::ZCMEM);
 
   CHECK_CUSOLVER(
     geev_handles->cusolver_geev(handle,
@@ -160,7 +160,7 @@ struct GeevImplBody<VariantKind::GPU, Type::Code::FLOAT32> {
     bool compute_evs = ev != nullptr;
 
     // for real input --> create real buffer and assemble afterwards
-    auto ev_tmp = create_buffer<float>(compute_evs ? m * m : 0, Memory::Kind::GPU_FB_MEM);
+    auto ev_tmp = create_buffer<float>(compute_evs ? m * m : 0, StoreTarget::FBMEM);
 
     for (int64_t batch_idx = 0; batch_idx < num_batches; ++batch_idx) {
       geev_template<float>(CUDA_C_32F,
@@ -199,7 +199,7 @@ struct GeevImplBody<VariantKind::GPU, Type::Code::FLOAT64> {
     bool compute_evs = ev != nullptr;
 
     // for real input --> create real buffer and assemble afterwards
-    auto ev_tmp = create_buffer<double>(compute_evs ? m * m : 0, Memory::Kind::GPU_FB_MEM);
+    auto ev_tmp = create_buffer<double>(compute_evs ? m * m : 0, StoreTarget::FBMEM);
 
     for (int64_t batch_idx = 0; batch_idx < num_batches; ++batch_idx) {
       geev_template<double>(CUDA_C_64F,

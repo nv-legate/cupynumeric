@@ -24,7 +24,7 @@ using namespace legate;
 
 void HistogramDDTask::cpu_variant(TaskContext context)
 {
-  auto memkind = Memory::Kind::SYSTEM_MEM;
+  auto memkind = StoreTarget::SYSMEM;
 
   detail::histogramdd_using_thrust(context, thrust::host, memkind);
 }

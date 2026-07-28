@@ -1415,7 +1415,7 @@ __host__ static inline void cufft_convolution(AccessorWO<VAL, DIM> out,
       buffervolume *= buffersize[d];
     }
     // Zero pad and copy in the input data
-    auto signal_buffer = create_buffer<VAL, DIM>(buffersize, Memory::GPU_FB_MEM, 128 /*alignment*/);
+    auto signal_buffer = create_buffer<VAL, DIM>(buffersize, StoreTarget::FBMEM, 128 /*alignment*/);
     VAL* signal_ptr    = signal_buffer.ptr(zero);
     CUPYNUMERIC_CHECK_CUDA(cudaMemsetAsync(signal_ptr, 0, buffervolume * sizeof(VAL), stream));
     // Check to see if the input pointer is dense and we can do this with a CUDA memcpy
@@ -1431,7 +1431,7 @@ __host__ static inline void cufft_convolution(AccessorWO<VAL, DIM> out,
     copy_into_buffer<VAL, DIM><<<blocks, THREADS_PER_BLOCK, 0, stream>>>(
       in, signal_buffer, input_bounds.lo, copy_pitches, pitch);
     // Zero pad and copy in the filter data
-    auto filter_buffer = create_buffer<VAL, DIM>(buffersize, Memory::GPU_FB_MEM, 128 /*alignment*/);
+    auto filter_buffer = create_buffer<VAL, DIM>(buffersize, StoreTarget::FBMEM, 128 /*alignment*/);
     VAL* filter_ptr    = filter_buffer.ptr(zero);
     CUPYNUMERIC_CHECK_CUDA(cudaMemsetAsync(filter_ptr, 0, buffervolume * sizeof(VAL), stream));
     const VAL* filt_ptr = filter.ptr(filter_rect, strides);
@@ -1459,7 +1459,7 @@ __host__ static inline void cufft_convolution(AccessorWO<VAL, DIM> out,
     if (workarea_size > 0) {
       const NDPoint<1> zero1d(0);
       workarea_buffer =
-        create_buffer<uint8_t, 1>(workarea_size, Memory::GPU_FB_MEM, 128 /*alignment*/);
+        create_buffer<uint8_t, 1>(workarea_size, StoreTarget::FBMEM, 128 /*alignment*/);
       void* workarea = workarea_buffer.ptr(zero1d);
       CHECK_CUFFT(cufftSetWorkArea(forward_plan.handle(), workarea));
       CHECK_CUFFT(cufftSetWorkArea(backward_plan.handle(), workarea));

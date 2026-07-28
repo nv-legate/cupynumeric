@@ -98,9 +98,9 @@ static inline void mp_solve_template(comm_t comm,
     std::max(std::max(getrf_device_buffer_size, getrs_device_buffer_size), 1ul);
   size_t host_buffer_size = std::max(std::max(getrf_host_buffer_size, getrs_host_buffer_size), 1ul);
 
-  auto device_buffer = create_buffer<int8_t>(device_buffer_size, Memory::Kind::GPU_FB_MEM);
-  auto host_buffer   = create_buffer<int8_t>(host_buffer_size, Memory::Kind::Z_COPY_MEM);
-  auto info          = create_buffer<int32_t>(1, Memory::Kind::Z_COPY_MEM);
+  auto device_buffer = create_buffer<int8_t>(device_buffer_size, StoreTarget::FBMEM);
+  auto host_buffer   = create_buffer<int8_t>(host_buffer_size, StoreTarget::ZCMEM);
+  auto info          = create_buffer<int32_t>(1, StoreTarget::ZCMEM);
 
   // initialize to zero
   info[0] = 0;

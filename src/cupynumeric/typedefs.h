@@ -30,7 +30,8 @@
 
 namespace cupynumeric {
 
-using Array  = legate::PhysicalStore;
-using Scalar = legate::Scalar;
+using Array       = legate::PhysicalStore;
+using Scalar      = legate::Scalar;
+using StoreTarget = legate::mapping::StoreTarget;
 
 }  // namespace cupynumeric

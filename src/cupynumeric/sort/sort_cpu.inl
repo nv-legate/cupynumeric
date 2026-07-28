@@ -40,8 +40,7 @@ namespace {
 template <typename T>
 legate::NDBuffer<T> create_non_empty_buffer(size_t size)
 {
-  return legate::create_buffer<T>(
-    std::max(size, size_t{1}), legate::Memory::Kind::NO_MEMKIND, alignof(T));
+  return legate::create_buffer<T>(std::max(size, size_t{1}), std::nullopt, alignof(T));
 }
 
 }  // namespace
@@ -971,14 +970,13 @@ struct SortImplBodyCpu {
     VAL* values_ptr      = nullptr;
     if (argsort) {
       // make a buffer for input
-      auto input_copy = create_buffer<VAL>(volume, legate::Memory::Kind::NO_MEMKIND, alignof(VAL));
+      auto input_copy     = create_buffer<VAL>(volume, std::nullopt, alignof(VAL));
       local_sorted.values = input_copy;
       values_ptr          = input_copy.ptr(0);
 
       // initialize indices
       if (need_distributed_sort) {
-        auto indices_buffer =
-          create_buffer<int64_t>(volume, legate::Memory::Kind::NO_MEMKIND, alignof(int64_t));
+        auto indices_buffer  = create_buffer<int64_t>(volume, std::nullopt, alignof(int64_t));
         indices_ptr          = indices_buffer.ptr(0);
         local_sorted.indices = indices_buffer;
         local_sorted.size    = volume;
@@ -1003,13 +1001,11 @@ struct SortImplBodyCpu {
     } else {
       // initialize output
       if (need_distributed_sort) {
-        auto input_copy =
-          create_buffer<VAL>(volume, legate::Memory::Kind::NO_MEMKIND, alignof(VAL));
-        values_ptr          = input_copy.ptr(0);
-        local_sorted.values = input_copy;
-        local_sorted.indices =
-          create_buffer<int64_t>(0, legate::Memory::Kind::NO_MEMKIND, alignof(int64_t));
-        local_sorted.size = volume;
+        auto input_copy      = create_buffer<VAL>(volume, std::nullopt, alignof(VAL));
+        values_ptr           = input_copy.ptr(0);
+        local_sorted.values  = input_copy;
+        local_sorted.indices = create_buffer<int64_t>(0, std::nullopt, alignof(int64_t));
+        local_sorted.size    = volume;
       } else {
         AccessorWO<VAL, DIM> output = output_array.write_accessor<VAL, DIM>(rect);
         assert(rect.empty() || output.is_dense_row_major(rect));

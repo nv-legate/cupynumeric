@@ -44,10 +44,10 @@ namespace cupynumeric {
 namespace {
 
 template <typename T>
-legate::NDBuffer<T> create_non_empty_buffer(
-  size_t size, legate::Memory::Kind kind = legate::Memory::Kind::NO_MEMKIND)
+legate::NDBuffer<T> create_non_empty_buffer(size_t size,
+                                            std::optional<StoreTarget> target = std::nullopt)
 {
-  return legate::create_buffer<T>(std::max(size, size_t{1}), kind, alignof(T));
+  return legate::create_buffer<T>(std::max(size, size_t{1}), target, alignof(T));
 }
 
 }  // namespace
@@ -621,7 +621,7 @@ SegmentMergePiece<type_of<CODE>> merge_all_buffers(
     size_t merged_size    = 0;
     size_t num_sort_ranks = merge_buffers.size();
     NDBuffer<size_t> target_offsets =
-      create_non_empty_buffer<size_t>(num_sort_ranks, legate::Memory::Z_COPY_MEM);
+      create_non_empty_buffer<size_t>(num_sort_ranks, StoreTarget::ZCMEM);
 
     // loop comparably small -> no init kernel
     for (size_t i = 0; i < num_sort_ranks; ++i) {
@@ -636,7 +636,7 @@ SegmentMergePiece<type_of<CODE>> merge_all_buffers(
     // copy data into result
     {
       NDBuffer<VAL*> val_buffers_ptr =
-        create_non_empty_buffer<VAL*>(num_sort_ranks, legate::Memory::Z_COPY_MEM);
+        create_non_empty_buffer<VAL*>(num_sort_ranks, StoreTarget::ZCMEM);
       for (size_t r = 0; r < num_sort_ranks; r++) {
         val_buffers_ptr[r] = merge_buffers[r].values.ptr(0);
       }
@@ -649,7 +649,7 @@ SegmentMergePiece<type_of<CODE>> merge_all_buffers(
         val_buffers_ptr, target_offsets, result.values, merged_size, num_sort_ranks);
       if (argsort) {
         NDBuffer<int64_t*> idc_buffers_ptr =
-          create_non_empty_buffer<int64_t*>(num_sort_ranks, legate::Memory::Z_COPY_MEM);
+          create_non_empty_buffer<int64_t*>(num_sort_ranks, StoreTarget::ZCMEM);
         for (size_t r = 0; r < num_sort_ranks; r++) {
           idc_buffers_ptr[r] = merge_buffers[r].indices.ptr(0);
         }
@@ -829,7 +829,7 @@ void rebalance_data(TaskContext& context,
     // compute diff for each segment
     const size_t num_segments_l_aligned = get_16b_aligned_count(num_segments_l, sizeof(size_t));
     auto segment_diff =
-      create_non_empty_buffer<int64_t>(num_segments_l_aligned, legate::Memory::GPU_FB_MEM);
+      create_non_empty_buffer<int64_t>(num_segments_l_aligned, StoreTarget::FBMEM);
     if (non_empty_rank) {
       // start kernel to search from merge_buffer.segments
       const size_t num_blocks = (num_segments_l + THREADS_PER_BLOCK - 1) / THREADS_PER_BLOCK;
@@ -856,8 +856,8 @@ void rebalance_data(TaskContext& context,
 #endif
 
     // allocate target
-    NDBuffer<int64_t> segment_diff_buffers = create_non_empty_buffer<int64_t>(
-      num_segments_l_aligned * num_sort_ranks, legate::Memory::GPU_FB_MEM);
+    NDBuffer<int64_t> segment_diff_buffers =
+      create_non_empty_buffer<int64_t>(num_segments_l_aligned * num_sort_ranks, StoreTarget::FBMEM);
 
     // communicate segment diffs
     context.concurrent_task_barrier();
@@ -878,8 +878,8 @@ void rebalance_data(TaskContext& context,
     context.concurrent_task_barrier();
 
     // copy to transpose structure [segments][ranks]
-    auto segment_diff_2d = create_non_empty_buffer<int64_t>(num_segments_l_aligned * num_sort_ranks,
-                                                            legate::Memory::GPU_FB_MEM);
+    auto segment_diff_2d =
+      create_non_empty_buffer<int64_t>(num_segments_l_aligned * num_sort_ranks, StoreTarget::FBMEM);
 
     // Transpose
     if (non_empty_rank) {
@@ -918,12 +918,12 @@ void rebalance_data(TaskContext& context,
           edge case --> send more than whole line should not happen due to sample choice!
     */
     // 2 (signed) arrays - left/right for every segment
-    auto send_left  = create_non_empty_buffer<int64_t>(num_segments_l, legate::Memory::GPU_FB_MEM);
-    auto send_right = create_non_empty_buffer<int64_t>(num_segments_l, legate::Memory::GPU_FB_MEM);
+    auto send_left  = create_non_empty_buffer<int64_t>(num_segments_l, StoreTarget::FBMEM);
+    auto send_right = create_non_empty_buffer<int64_t>(num_segments_l, StoreTarget::FBMEM);
 
     // compute data to send....
     auto segment_diff_2d_scan =
-      create_non_empty_buffer<int64_t>(num_segments_l * num_sort_ranks, legate::Memory::GPU_FB_MEM);
+      create_non_empty_buffer<int64_t>(num_segments_l * num_sort_ranks, StoreTarget::FBMEM);
 
     if (non_empty_rank) {
       thrust::device_ptr<int64_t> segment_diff_2d_ptr(segment_diff_2d.ptr(0));
@@ -997,34 +997,26 @@ void rebalance_data(TaskContext& context,
     send_right_data.size = send_right_size;
     recv_right_data.size = recv_right_size;
     if (argsort) {
-      send_left_data.indices =
-        create_non_empty_buffer<int64_t>(send_left_size, legate::Memory::GPU_FB_MEM);
-      recv_left_data.indices =
-        create_non_empty_buffer<int64_t>(recv_left_size, legate::Memory::GPU_FB_MEM);
+      send_left_data.indices = create_non_empty_buffer<int64_t>(send_left_size, StoreTarget::FBMEM);
+      recv_left_data.indices = create_non_empty_buffer<int64_t>(recv_left_size, StoreTarget::FBMEM);
       send_right_data.indices =
-        create_non_empty_buffer<int64_t>(send_right_size, legate::Memory::GPU_FB_MEM);
+        create_non_empty_buffer<int64_t>(send_right_size, StoreTarget::FBMEM);
       recv_right_data.indices =
-        create_non_empty_buffer<int64_t>(recv_right_size, legate::Memory::GPU_FB_MEM);
+        create_non_empty_buffer<int64_t>(recv_right_size, StoreTarget::FBMEM);
     } else {
-      send_left_data.values =
-        create_non_empty_buffer<VAL>(send_left_size, legate::Memory::GPU_FB_MEM);
-      recv_left_data.values =
-        create_non_empty_buffer<VAL>(recv_left_size, legate::Memory::GPU_FB_MEM);
-      send_right_data.values =
-        create_non_empty_buffer<VAL>(send_right_size, legate::Memory::GPU_FB_MEM);
-      recv_right_data.values =
-        create_non_empty_buffer<VAL>(recv_right_size, legate::Memory::GPU_FB_MEM);
+      send_left_data.values  = create_non_empty_buffer<VAL>(send_left_size, StoreTarget::FBMEM);
+      recv_left_data.values  = create_non_empty_buffer<VAL>(recv_left_size, StoreTarget::FBMEM);
+      send_right_data.values = create_non_empty_buffer<VAL>(send_right_size, StoreTarget::FBMEM);
+      recv_right_data.values = create_non_empty_buffer<VAL>(recv_right_size, StoreTarget::FBMEM);
     }
 
     NDBuffer<int64_t> segment_diff_pos =
-      create_non_empty_buffer<int64_t>(num_segments_l, legate::Memory::GPU_FB_MEM);
+      create_non_empty_buffer<int64_t>(num_segments_l, StoreTarget::FBMEM);
     if (non_empty_rank) {
       // need scan of segment_diff
       // need scan of (positive!) send_left, send_right
-      auto send_left_pos =
-        create_non_empty_buffer<int64_t>(num_segments_l, legate::Memory::GPU_FB_MEM);
-      auto send_right_pos =
-        create_non_empty_buffer<int64_t>(num_segments_l, legate::Memory::GPU_FB_MEM);
+      auto send_left_pos  = create_non_empty_buffer<int64_t>(num_segments_l, StoreTarget::FBMEM);
+      auto send_right_pos = create_non_empty_buffer<int64_t>(num_segments_l, StoreTarget::FBMEM);
       {
         thrust::device_ptr<int64_t> segment_diff_ptr(segment_diff.ptr(0));
         thrust::device_ptr<int64_t> segment_diff_pos_ptr(segment_diff_pos.ptr(0));
@@ -1177,10 +1169,8 @@ void rebalance_data(TaskContext& context,
     // merge data into target
     if (non_empty_rank) {
       // need scan of (negative!) send_left, send_right
-      auto recv_left_pos =
-        create_non_empty_buffer<int64_t>(num_segments_l, legate::Memory::GPU_FB_MEM);
-      auto recv_right_pos =
-        create_non_empty_buffer<int64_t>(num_segments_l, legate::Memory::GPU_FB_MEM);
+      auto recv_left_pos  = create_non_empty_buffer<int64_t>(num_segments_l, StoreTarget::FBMEM);
+      auto recv_right_pos = create_non_empty_buffer<int64_t>(num_segments_l, StoreTarget::FBMEM);
       {
         thrust::device_ptr<int64_t> recv_left_ptr(send_left.ptr(0));
         thrust::device_ptr<int64_t> recv_left_pos_ptr(recv_left_pos.ptr(0));
@@ -1302,8 +1292,8 @@ void sample_sort_nccl_nd(
   // sort ranks. Note that if segment_size_l>0 && volume==0 means that we have
   // a full sort group being empty, this should not affect local sort rank size.
   {
-    auto workers_d    = create_non_empty_buffer<int32_t>(num_ranks, legate::Memory::GPU_FB_MEM);
-    auto worker_d     = create_non_empty_buffer<int32_t>(1, legate::Memory::GPU_FB_MEM);
+    auto workers_d    = create_non_empty_buffer<int32_t>(num_ranks, StoreTarget::FBMEM);
+    auto worker_d     = create_non_empty_buffer<int32_t>(1, StoreTarget::FBMEM);
     int32_t is_worker = (segment_size_l > 0 ? 1 : 0);
     CUPYNUMERIC_CHECK_CUDA(cudaMemcpyAsync(
       worker_d.ptr(0), &is_worker, sizeof(int32_t), cudaMemcpyHostToDevice, stream));
@@ -1350,8 +1340,7 @@ void sample_sort_nccl_nd(
   size_t num_samples_l             = num_samples_per_segment_l * num_segments_l;
   size_t num_samples_per_segment_g = num_samples_per_segment_l * num_sort_ranks;
   size_t num_samples_g             = num_samples_per_segment_g * num_segments_l;
-  auto samples =
-    create_non_empty_buffer<SegmentSample<VAL>>(num_samples_g, legate::Memory::GPU_FB_MEM);
+  auto samples = create_non_empty_buffer<SegmentSample<VAL>>(num_samples_g, StoreTarget::FBMEM);
 
   size_t offset = num_samples_l * my_sort_rank;
   if (volume > 0) {
@@ -1374,7 +1363,7 @@ void sample_sort_nccl_nd(
     // allocate receive buffer
     const size_t aligned_count = get_16b_aligned_count(num_samples_l, sizeof(SegmentSample<VAL>));
     auto send_buffer =
-      create_non_empty_buffer<SegmentSample<VAL>>(aligned_count, legate::Memory::GPU_FB_MEM);
+      create_non_empty_buffer<SegmentSample<VAL>>(aligned_count, StoreTarget::FBMEM);
 
     if (volume > 0) {
       CUPYNUMERIC_CHECK_CUDA(cudaMemcpyAsync(send_buffer.ptr(0),
@@ -1385,7 +1374,7 @@ void sample_sort_nccl_nd(
     }
 
     auto recv_buffer = create_non_empty_buffer<SegmentSample<VAL>>(aligned_count * num_sort_ranks,
-                                                                   legate::Memory::GPU_FB_MEM);
+                                                                   StoreTarget::FBMEM);
 
     context.concurrent_task_barrier();
     CHECK_NCCL(ncclGroupStart());
@@ -1451,7 +1440,7 @@ void sample_sort_nccl_nd(
   // select splitters / positions based on samples (on device)
   // the indexing is split_positions[segments][positions]
   const size_t num_splitters = (num_sort_ranks - 1) * num_segments_l;
-  auto split_positions = create_non_empty_buffer<size_t>(num_splitters, legate::Memory::GPU_FB_MEM);
+  auto split_positions       = create_non_empty_buffer<size_t>(num_splitters, StoreTarget::FBMEM);
   if (volume > 0) {
     const size_t num_blocks = (num_splitters + THREADS_PER_BLOCK - 1) / THREADS_PER_BLOCK;
     extract_split_positions_segments<<<num_blocks, THREADS_PER_BLOCK, 0, stream>>>(
@@ -1469,12 +1458,12 @@ void sample_sort_nccl_nd(
   // segment_blocks[r][segment]->position of data in segment for process r
   // perform blocksize wide scan on size_send[r][block*blocksize] within warp
   NDBuffer<size_t> segment_blocks =
-    create_non_empty_buffer<size_t>(num_segments_l * num_sort_ranks, legate::Memory::GPU_FB_MEM);
+    create_non_empty_buffer<size_t>(num_segments_l * num_sort_ranks, StoreTarget::FBMEM);
 
   // initialize sizes to send
   const size_t num_segments_l_aligned = get_16b_aligned_count(num_segments_l + 1, sizeof(size_t));
-  NDBuffer<size_t> size_send          = create_non_empty_buffer<size_t>(
-    num_segments_l_aligned * num_sort_ranks, legate::Memory::GPU_FB_MEM);
+  NDBuffer<size_t> size_send =
+    create_non_empty_buffer<size_t>(num_segments_l_aligned * num_sort_ranks, StoreTarget::FBMEM);
 
   if (volume > 0) {
     const size_t num_send_parts = num_sort_ranks * num_segments_l;
@@ -1502,8 +1491,8 @@ void sample_sort_nccl_nd(
   /////////////////////////////////////////////////////////////////////////////////////////////////
 
   // all2all exchange send/receive sizes
-  NDBuffer<size_t> size_recv = create_non_empty_buffer<size_t>(
-    num_segments_l_aligned * num_sort_ranks, legate::Memory::GPU_FB_MEM);
+  NDBuffer<size_t> size_recv =
+    create_non_empty_buffer<size_t>(num_segments_l_aligned * num_sort_ranks, StoreTarget::FBMEM);
   context.concurrent_task_barrier();
   CHECK_NCCL(ncclGroupStart());
   if (volume > 0) {
@@ -1527,9 +1516,9 @@ void sample_sort_nccl_nd(
 
   // we need the amount of data to transfer on the host --> get it
   NDBuffer<size_t> size_send_total =
-    create_non_empty_buffer<size_t>(num_sort_ranks, legate::Memory::Z_COPY_MEM);
+    create_non_empty_buffer<size_t>(num_sort_ranks, StoreTarget::ZCMEM);
   NDBuffer<size_t> size_recv_total =
-    create_non_empty_buffer<size_t>(num_sort_ranks, legate::Memory::Z_COPY_MEM);
+    create_non_empty_buffer<size_t>(num_sort_ranks, StoreTarget::ZCMEM);
   if (volume > 0) {
     CUPYNUMERIC_CHECK_CUDA(cudaMemcpy2DAsync(size_send_total.ptr(0),
                                              1 * sizeof(size_t),
@@ -1569,12 +1558,12 @@ void sample_sort_nccl_nd(
   }
 
   NDBuffer<VAL> val_send_buffers =
-    create_non_empty_buffer<VAL>(send_buffer_pos[num_sort_ranks], legate::Memory::GPU_FB_MEM);
+    create_non_empty_buffer<VAL>(send_buffer_pos[num_sort_ranks], StoreTarget::FBMEM);
   NDBuffer<int64_t> idc_send_buffers = create_non_empty_buffer<int64_t>(
-    argsort ? send_buffer_pos[num_sort_ranks] : 0, legate::Memory::GPU_FB_MEM);
+    argsort ? send_buffer_pos[num_sort_ranks] : 0, StoreTarget::FBMEM);
   if (volume > 0) {
     NDBuffer<VAL*> val_send_buffers_ptr =
-      create_non_empty_buffer<VAL*>(num_sort_ranks, legate::Memory::Z_COPY_MEM);
+      create_non_empty_buffer<VAL*>(num_sort_ranks, StoreTarget::ZCMEM);
     for (size_t r = 0; r < num_sort_ranks; r++) {
       val_send_buffers_ptr[r] = val_send_buffers.ptr(send_buffer_pos[r]);
     }
@@ -1594,7 +1583,7 @@ void sample_sort_nccl_nd(
 
     if (argsort) {
       NDBuffer<int64_t*> idc_send_buffers_ptr =
-        create_non_empty_buffer<int64_t*>(num_sort_ranks, legate::Memory::Z_COPY_MEM);
+        create_non_empty_buffer<int64_t*>(num_sort_ranks, StoreTarget::ZCMEM);
       for (size_t r = 0; r < num_sort_ranks; r++) {
         idc_send_buffers_ptr[r] = idc_send_buffers.ptr(send_buffer_pos[r]);
       }
@@ -1633,8 +1622,7 @@ void sample_sort_nccl_nd(
 
       // initialize segment information
       if (num_segments_l > 1) {
-        merge_buffers[r].segments =
-          create_non_empty_buffer<size_t>(size, legate::Memory::GPU_FB_MEM);
+        merge_buffers[r].segments = create_non_empty_buffer<size_t>(size, StoreTarget::FBMEM);
         // 0  1  2  1  3      // counts per segment to receive
         // 0  1  3  4  7
         // 0 1 2 3 4 5 6
@@ -1660,12 +1648,11 @@ void sample_sort_nccl_nd(
                                merge_buffers[r].segments.ptr(0));
       }
 
-      merge_buffers[r].values = create_non_empty_buffer<VAL>(size, legate::Memory::GPU_FB_MEM);
+      merge_buffers[r].values = create_non_empty_buffer<VAL>(size, StoreTarget::FBMEM);
       if (argsort) {
-        merge_buffers[r].indices =
-          create_non_empty_buffer<int64_t>(size, legate::Memory::GPU_FB_MEM);
+        merge_buffers[r].indices = create_non_empty_buffer<int64_t>(size, StoreTarget::FBMEM);
       } else {
-        merge_buffers[r].indices = create_non_empty_buffer<int64_t>(0, legate::Memory::GPU_FB_MEM);
+        merge_buffers[r].indices = create_non_empty_buffer<int64_t>(0, StoreTarget::FBMEM);
       }
     }
 
@@ -1673,9 +1660,9 @@ void sample_sort_nccl_nd(
   } else {
     // empty buffer
     merge_buffers[0].size     = 0;
-    merge_buffers[0].values   = create_non_empty_buffer<VAL>(0, legate::Memory::GPU_FB_MEM);
-    merge_buffers[0].indices  = create_non_empty_buffer<int64_t>(0, legate::Memory::GPU_FB_MEM);
-    merge_buffers[0].segments = create_non_empty_buffer<size_t>(0, legate::Memory::GPU_FB_MEM);
+    merge_buffers[0].values   = create_non_empty_buffer<VAL>(0, StoreTarget::FBMEM);
+    merge_buffers[0].indices  = create_non_empty_buffer<int64_t>(0, StoreTarget::FBMEM);
+    merge_buffers[0].segments = create_non_empty_buffer<size_t>(0, StoreTarget::FBMEM);
   }
 
   // communicate all2all (in sort dimension)
@@ -1827,14 +1814,13 @@ struct SortImplBody<VariantKind::GPU, CODE, DIM> {
     VAL* values_ptr      = nullptr;
     if (argsort) {
       // make a buffer for input
-      auto input_copy     = create_non_empty_buffer<VAL>(volume, legate::Memory::Kind::GPU_FB_MEM);
+      auto input_copy     = create_non_empty_buffer<VAL>(volume, StoreTarget::FBMEM);
       local_sorted.values = input_copy;
       values_ptr          = input_copy.ptr(0);
 
       // initialize indices
       if (need_distributed_sort) {
-        auto indices_buffer =
-          create_non_empty_buffer<int64_t>(volume, legate::Memory::Kind::GPU_FB_MEM);
+        auto indices_buffer  = create_non_empty_buffer<int64_t>(volume, StoreTarget::FBMEM);
         indices_ptr          = indices_buffer.ptr(0);
         local_sorted.indices = indices_buffer;
         local_sorted.size    = volume;
@@ -1859,12 +1845,11 @@ struct SortImplBody<VariantKind::GPU, CODE, DIM> {
     } else {
       // initialize output
       if (need_distributed_sort) {
-        auto input_copy = create_non_empty_buffer<VAL>(volume, legate::Memory::Kind::GPU_FB_MEM);
-        values_ptr      = input_copy.ptr(0);
-        local_sorted.values = input_copy;
-        local_sorted.indices =
-          create_non_empty_buffer<int64_t>(0, legate::Memory::Kind::GPU_FB_MEM);
-        local_sorted.size = volume;
+        auto input_copy      = create_non_empty_buffer<VAL>(volume, StoreTarget::FBMEM);
+        values_ptr           = input_copy.ptr(0);
+        local_sorted.values  = input_copy;
+        local_sorted.indices = create_non_empty_buffer<int64_t>(0, StoreTarget::FBMEM);
+        local_sorted.size    = volume;
       } else {
         AccessorWO<VAL, DIM> output = output_array.write_accessor<VAL, DIM>(rect);
         assert(rect.empty() || output.is_dense_row_major(rect));

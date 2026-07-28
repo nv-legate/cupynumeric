@@ -25,7 +25,7 @@ namespace detail {
 template <typename exe_policy_t>
 void histogramdd_using_thrust(legate::TaskContext& context,
                               const exe_policy_t& policy,
-                              legate::Memory::Kind memkind);
+                              StoreTarget memkind);
 
 std::optional<std::size_t> histogramdd_using_thrust_allocation_pool_size(
   const legate::mapping::Task& task, legate::mapping::StoreTarget memory_kind);

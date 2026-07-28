@@ -64,9 +64,8 @@ static inline void trsm_template(Trsm trsm,
   } else {
     // Batched solve - use batched API
     // Create pointer arrays in zero-copy memory
-    NDBuffer<VAL*> x_array = create_buffer<VAL*>(num_blocks, legate::Memory::Z_COPY_MEM);
-    NDBuffer<const VAL*> a_array =
-      create_buffer<const VAL*>(num_blocks, legate::Memory::Z_COPY_MEM);
+    NDBuffer<VAL*> x_array       = create_buffer<VAL*>(num_blocks, StoreTarget::ZCMEM);
+    NDBuffer<const VAL*> a_array = create_buffer<const VAL*>(num_blocks, StoreTarget::ZCMEM);
 
     for (int32_t i = 0; i < num_blocks; ++i) {
       x_array[i] = x + i * b_block_stride;

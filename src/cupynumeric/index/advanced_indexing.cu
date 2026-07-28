@@ -91,7 +91,7 @@ std::pair<OFFSET_T*, uint64_t> calculate_offsets(cudaStream_t stream,
                                                  const NDRect<DIM>& rect)
 {
   const auto& in_lo    = rect.lo;
-  auto buffer          = create_buffer<OFFSET_T, 1>(volume, legate::Memory::Kind::GPU_FB_MEM);
+  auto buffer          = create_buffer<OFFSET_T, 1>(volume, StoreTarget::FBMEM);
   OFFSET_T* buffer_ptr = buffer.ptr(NDPoint<1>{0});
 
   // perform an inclusive scan to compute indices of elements to copy to output

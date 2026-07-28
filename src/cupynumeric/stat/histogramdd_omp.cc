@@ -24,7 +24,7 @@ using namespace legate;
 
 void HistogramDDTask::omp_variant(TaskContext context)
 {
-  auto memkind = Memory::Kind::SOCKET_MEM;
+  auto memkind = StoreTarget::SOCKETMEM;
   // TODO(tisaac): use ScopedAllocator in the policy when it is safe to call
   // from OpenMP thread
   auto policy = thrust::omp::par;

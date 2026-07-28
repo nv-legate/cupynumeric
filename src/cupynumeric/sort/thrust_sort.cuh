@@ -64,7 +64,7 @@ void thrust_local_sort(const VAL* values_in,
         thrust::sort(exec_policy, values_out, values_out + volume);
       }
     } else {
-      auto sort_id = create_buffer<uint64_t>(volume, Legion::Memory::Kind::GPU_FB_MEM);
+      auto sort_id = create_buffer<uint64_t>(volume, StoreTarget::FBMEM);
       // init combined keys
       thrust::transform(exec_policy,
                         thrust::make_counting_iterator<uint64_t>(0),
@@ -92,7 +92,7 @@ void thrust_local_sort(const VAL* values_in,
         thrust::sort_by_key(exec_policy, values_out, values_out + volume, indices_out);
       }
     } else {
-      auto sort_id = create_buffer<uint64_t>(volume, Legion::Memory::Kind::GPU_FB_MEM);
+      auto sort_id = create_buffer<uint64_t>(volume, StoreTarget::FBMEM);
       // init combined keys
       thrust::transform(exec_policy,
                         thrust::make_counting_iterator<uint64_t>(0),

@@ -91,12 +91,11 @@ struct SelectImplBody<VariantKind::GPU, CODE, DIM> {
     auto stream = context.get_task_stream();
 
     if (dense) {
-      auto cond_arr = create_buffer<const bool*>(condlist.size(), legate::Memory::Kind::Z_COPY_MEM);
+      auto cond_arr = create_buffer<const bool*>(condlist.size(), StoreTarget::ZCMEM);
       for (uint32_t idx = 0; idx < condlist.size(); ++idx) {
         cond_arr[idx] = condlist[idx].ptr(rect);
       }
-      auto choice_arr =
-        create_buffer<const VAL*>(choicelist.size(), legate::Memory::Kind::Z_COPY_MEM);
+      auto choice_arr = create_buffer<const VAL*>(choicelist.size(), StoreTarget::ZCMEM);
       for (uint32_t idx = 0; idx < choicelist.size(); ++idx) {
         choice_arr[idx] = choicelist[idx].ptr(rect);
       }
@@ -106,13 +105,11 @@ struct SelectImplBody<VariantKind::GPU, CODE, DIM> {
         outptr, narrays, cond_arr, choice_arr, default_val, rect.volume());
 
     } else {  // not dense
-      auto cond_arr =
-        create_buffer<AccessorRO<bool, DIM>>(condlist.size(), legate::Memory::Kind::Z_COPY_MEM);
+      auto cond_arr = create_buffer<AccessorRO<bool, DIM>>(condlist.size(), StoreTarget::ZCMEM);
       for (uint32_t idx = 0; idx < condlist.size(); ++idx) {
         cond_arr[idx] = condlist[idx];
       }
-      auto choice_arr =
-        create_buffer<AccessorRO<VAL, DIM>>(choicelist.size(), legate::Memory::Kind::Z_COPY_MEM);
+      auto choice_arr = create_buffer<AccessorRO<VAL, DIM>>(choicelist.size(), StoreTarget::ZCMEM);
       for (uint32_t idx = 0; idx < choicelist.size(); ++idx) {
         choice_arr[idx] = choicelist[idx];
       }

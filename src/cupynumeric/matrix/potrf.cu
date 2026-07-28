@@ -50,8 +50,8 @@ static inline void potrf_template(PotrfBufferSize potrfBufferSize,
   int32_t bufferSize;
   CHECK_CUSOLVER(potrfBufferSize(cu_context, uplo, m, array, lda, &bufferSize));
 
-  auto buffer = create_buffer<VAL>(bufferSize, Memory::Kind::GPU_FB_MEM);
-  auto info   = create_buffer<int32_t>(1, Memory::Kind::Z_COPY_MEM);
+  auto buffer = create_buffer<VAL>(bufferSize, StoreTarget::FBMEM);
+  auto info   = create_buffer<int32_t>(1, StoreTarget::ZCMEM);
 
   CHECK_CUSOLVER(potrf(cu_context, uplo, m, array, lda, buffer.ptr(0), bufferSize, info.ptr(0)));
 
@@ -80,13 +80,13 @@ static inline void batched_potrf_template(PotrfBatched potrfBatched,
   CHECK_CUSOLVER(cusolverDnSetStream(handle, stream));
 
   // Create pointer arrays in zero-copy memory
-  NDBuffer<VAL*> a_array = create_buffer<VAL*>(num_blocks, legate::Memory::Z_COPY_MEM);
+  NDBuffer<VAL*> a_array = create_buffer<VAL*>(num_blocks, StoreTarget::ZCMEM);
 
   for (int32_t i = 0; i < num_blocks; ++i) {
     a_array[i] = const_cast<VAL*>(array) + i * block_stride;
   }
 
-  auto info = create_buffer<int32_t>(num_blocks, Memory::Kind::Z_COPY_MEM);
+  auto info = create_buffer<int32_t>(num_blocks, StoreTarget::ZCMEM);
 
   // Call batched POTRF
   CHECK_CUSOLVER(potrfBatched(handle, uplo, m, a_array.ptr(0), lda, info.ptr(0), num_blocks));

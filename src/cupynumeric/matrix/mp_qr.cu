@@ -77,7 +77,7 @@ static inline void mp_qr_template(comm_t comm,
   // local-tau array:
   //
   size_t tau_size = a_volume > 0 ? a_volume / llda : 1;
-  auto d_tau      = create_buffer<VAL>(a_volume, Memory::Kind::GPU_FB_MEM);
+  auto d_tau      = create_buffer<VAL>(a_volume, StoreTarget::FBMEM);
   auto* d_tau_ptr = d_tau.ptr(0);
   // 0-initialize d_tau:
   thrust::transform(
@@ -139,9 +139,9 @@ static inline void mp_qr_template(comm_t comm,
   size_t workspaceInBytesOnHost =
     std::max(workspaceInBytesOnHost_geqrf, workspaceInBytesOnHost_ormqr);
 
-  auto device_buffer = create_buffer<int8_t>(workspaceInBytesOnDevice, Memory::Kind::GPU_FB_MEM);
-  auto host_buffer   = create_buffer<int8_t>(workspaceInBytesOnHost, Memory::Kind::Z_COPY_MEM);
-  auto info          = create_buffer<int32_t>(1, Memory::Kind::Z_COPY_MEM);
+  auto device_buffer = create_buffer<int8_t>(workspaceInBytesOnDevice, StoreTarget::FBMEM);
+  auto host_buffer   = create_buffer<int8_t>(workspaceInBytesOnHost, StoreTarget::ZCMEM);
+  auto info          = create_buffer<int32_t>(1, StoreTarget::ZCMEM);
 
   // initialize status buffer to zero
   info.ptr(0)[0] = 0;

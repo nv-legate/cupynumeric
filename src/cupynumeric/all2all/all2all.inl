@@ -98,7 +98,7 @@ template <int DIM_input, int DIM_output>
   }
 
   auto index_acc_buf =
-    create_buffer<AccessorRO<int64_t, DIM_output>, 1>(narrays, Memory::Kind::GPU_FB_MEM);
+    create_buffer<AccessorRO<int64_t, DIM_output>, 1>(narrays, StoreTarget::FBMEM);
   if (narrays > 0) {
     CUPYNUMERIC_CHECK_CUDA(cudaMemcpyAsync(index_acc_buf.ptr(0),
                                            host_accs.data(),
@@ -117,7 +117,7 @@ template <int DIM_input, int DIM_output>
   // pattern for the same reason.
   NDBuffer<const int64_t*, 1> index_ptr_buf;
   if (all_dense) {
-    index_ptr_buf = create_buffer<const int64_t*, 1>(narrays, Memory::Kind::GPU_FB_MEM);
+    index_ptr_buf = create_buffer<const int64_t*, 1>(narrays, StoreTarget::FBMEM);
     CUPYNUMERIC_CHECK_CUDA(cudaMemcpyAsync(index_ptr_buf.ptr(0),
                                            host_ptrs.data(),
                                            sizeof(const int64_t*) * narrays,

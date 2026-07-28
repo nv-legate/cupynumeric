@@ -70,7 +70,7 @@ static inline void syev_batched_template(DataType valTypeR,
 
   bool compute_evs = ev != nullptr;
 
-  auto a_copy = create_buffer<VAL>(compute_evs ? 0 : num_batches * m * m, Memory::Kind::GPU_FB_MEM);
+  auto a_copy      = create_buffer<VAL>(compute_evs ? 0 : num_batches * m * m, StoreTarget::FBMEM);
   void* a_copy_ptr = compute_evs ? ev : reinterpret_cast<void*>(a_copy.ptr(0));
 
   CUPYNUMERIC_CHECK_CUDA(cudaMemcpyAsync(
@@ -101,9 +101,9 @@ static inline void syev_batched_template(DataType valTypeR,
     &lwork_host,
     num_batches));
 
-  auto buffer = create_buffer<char>(lwork_device, Memory::Kind::GPU_FB_MEM);
+  auto buffer = create_buffer<char>(lwork_device, StoreTarget::FBMEM);
   std::vector<char> buffer_host(std::max(1ul, lwork_host));
-  auto info = create_buffer<int32_t>(num_batches, Memory::Kind::Z_COPY_MEM);
+  auto info = create_buffer<int32_t>(num_batches, StoreTarget::ZCMEM);
 
   CHECK_CUSOLVER(syev_handles->cusolver_syev_batched(
     handle,
@@ -147,7 +147,7 @@ static inline void syevd_template(DataType valTypeR,
 
   bool compute_evs = ev != nullptr;
 
-  auto a_copy      = create_buffer<VAL>(compute_evs ? 0 : m * m, Memory::Kind::GPU_FB_MEM);
+  auto a_copy      = create_buffer<VAL>(compute_evs ? 0 : m * m, StoreTarget::FBMEM);
   void* a_copy_ptr = compute_evs ? ev : reinterpret_cast<void*>(a_copy.ptr(0));
 
   CUPYNUMERIC_CHECK_CUDA(
@@ -177,9 +177,9 @@ static inline void syevd_template(DataType valTypeR,
                                 &lwork_device,
                                 &lwork_host));
 
-  auto buffer = create_buffer<char>(lwork_device, Memory::Kind::GPU_FB_MEM);
+  auto buffer = create_buffer<char>(lwork_device, StoreTarget::FBMEM);
   std::vector<char> buffer_host(std::max(1ul, lwork_host));
-  auto info = create_buffer<int32_t>(1, Memory::Kind::Z_COPY_MEM);
+  auto info = create_buffer<int32_t>(1, StoreTarget::ZCMEM);
 
   CHECK_CUSOLVER(
     cusolverDnXsyevd(handle,

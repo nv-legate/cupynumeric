@@ -86,7 +86,7 @@ static void nonzeros(size_t volume,
     results.push_back(output.create_output_buffer<int64_t, 1>(NDPoint<1>(count_nz), true));
   }
 
-  auto p_results = create_buffer<int64_t*>(DIM, legate::Memory::Kind::Z_COPY_MEM);
+  auto p_results = create_buffer<int64_t*>(DIM, StoreTarget::ZCMEM);
   for (int32_t dim = 0; dim < DIM; ++dim) {
     p_results[dim] = results[dim].ptr(0);
   }

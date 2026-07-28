@@ -117,7 +117,7 @@ struct ZipImplBody<VariantKind::GPU, DIM, N> {
     const size_t blocks = (volume + THREADS_PER_BLOCK - 1) / THREADS_PER_BLOCK;
 
     auto index_buf =
-      create_buffer<AccessorRO<VAL, DIM>, 1>(index_arrays.size(), legate::Memory::Kind::Z_COPY_MEM);
+      create_buffer<AccessorRO<VAL, DIM>, 1>(index_arrays.size(), StoreTarget::ZCMEM);
     for (uint32_t idx = 0; idx < index_arrays.size(); ++idx) {
       index_buf[idx] = index_arrays[idx];
     }
@@ -133,7 +133,7 @@ struct ZipImplBody<VariantKind::GPU, DIM, N> {
     if (index_arrays.size() == N) {
       if (dense) {
         auto index_buf_dense =
-          create_buffer<const int64_t*, 1>(index_arrays.size(), legate::Memory::Kind::Z_COPY_MEM);
+          create_buffer<const int64_t*, 1>(index_arrays.size(), StoreTarget::ZCMEM);
         for (uint32_t idx = 0; idx < index_arrays.size(); ++idx) {
           index_buf_dense[idx] = index_arrays[idx].ptr(rect);
         }

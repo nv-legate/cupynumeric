@@ -186,8 +186,7 @@ struct ZipGatherImplBody<VariantKind::GPU, DIM, N> {
 
     NDBuffer<AccessorRO<VAL, DIM>, 1> index_buf;
     if (!dense_path || args.check_bounds) {
-      index_buf =
-        create_buffer<AccessorRO<VAL, DIM>, 1>(index_arrays.size(), Memory::Kind::GPU_FB_MEM);
+      index_buf = create_buffer<AccessorRO<VAL, DIM>, 1>(index_arrays.size(), StoreTarget::FBMEM);
       if (!index_arrays.empty()) {
         CUPYNUMERIC_CHECK_CUDA(cudaMemcpyAsync(index_buf.ptr(0),
                                                index_arrays.data(),
@@ -217,7 +216,7 @@ struct ZipGatherImplBody<VariantKind::GPU, DIM, N> {
       // (one pointer per index array), only read once on the GPU, and lets us
       // write directly from the host via subscript without a separate H2D copy.
       const auto index_buf_dense =
-        create_buffer<const int64_t*, 1>(index_arrays.size(), Memory::Kind::Z_COPY_MEM);
+        create_buffer<const int64_t*, 1>(index_arrays.size(), StoreTarget::ZCMEM);
 
       for (uint32_t idx = 0; idx < index_arrays.size(); ++idx) {
         index_buf_dense[idx] = index_arrays[idx].ptr(out_rect);

@@ -42,7 +42,7 @@ static inline void potrs_template(Potrs potrs,
 
   auto uplo = lower ? CUBLAS_FILL_MODE_LOWER : CUBLAS_FILL_MODE_UPPER;
 
-  auto info = create_buffer<int32_t>(num_blocks, Memory::Kind::Z_COPY_MEM);
+  auto info = create_buffer<int32_t>(num_blocks, StoreTarget::ZCMEM);
 
   // Batched solve - loop over batches using single API
   // Note: cuSOLVER batched potrs API only supports nrhs=1,
@@ -84,15 +84,15 @@ static inline void potrs_batched_template(PotrsBatched potrs_batched,
   auto uplo = lower ? CUBLAS_FILL_MODE_LOWER : CUBLAS_FILL_MODE_UPPER;
 
   // Create pointer arrays in zero-copy memory
-  NDBuffer<VAL*> a_array = create_buffer<VAL*>(num_blocks, legate::Memory::Z_COPY_MEM);
-  NDBuffer<VAL*> x_array = create_buffer<VAL*>(num_blocks, legate::Memory::Z_COPY_MEM);
+  NDBuffer<VAL*> a_array = create_buffer<VAL*>(num_blocks, StoreTarget::ZCMEM);
+  NDBuffer<VAL*> x_array = create_buffer<VAL*>(num_blocks, StoreTarget::ZCMEM);
 
   for (int32_t i = 0; i < num_blocks; ++i) {
     a_array[i] = const_cast<VAL*>(a) + i * a_block_stride;
     x_array[i] = x + i * x_block_stride;
   }
 
-  auto info = create_buffer<int32_t>(1, Memory::Kind::Z_COPY_MEM);
+  auto info = create_buffer<int32_t>(1, StoreTarget::ZCMEM);
 
   // Call batched POTRS (only supports nrhs=1)
   CHECK_CUSOLVER(potrs_batched(

@@ -62,7 +62,7 @@ struct ArgWhereImplBody<VariantKind::GPU, CODE, DIM> {
   {
     auto stream = context.get_task_stream();
 
-    auto offsets = create_buffer<int64_t>(volume, legate::Memory::Kind::GPU_FB_MEM);
+    auto offsets = create_buffer<int64_t>(volume, StoreTarget::FBMEM);
     auto size    = compute_offsets(input, pitches, rect, volume, offsets, stream);
     CUPYNUMERIC_CHECK_CUDA_STREAM(stream);
 

@@ -41,7 +41,7 @@ inline constexpr bool is_candidate = (is_floating_point<CODE>::value || is_integ
 
 template <typename exe_policy_t, typename point_t>
 int64_t histogramdd_points_to_bins(const exe_policy_t& policy,
-                                   Memory::Kind memkind,
+                                   StoreTarget memkind,
                                    const PhysicalStore& points_store,
                                    const std::vector<PhysicalStore>& edge_stores,
                                    int64_t* points_to_bins_array)
@@ -57,7 +57,7 @@ int64_t histogramdd_points_to_bins(const exe_policy_t& policy,
 
   // edges are going to be written on the host, put them in zero copy if the target memkind is on
   // the gpu
-  auto edges_memkind = (memkind == Memory::Kind::GPU_FB_MEM) ? Memory::Kind::Z_COPY_MEM : memkind;
+  auto edges_memkind = (memkind == StoreTarget::FBMEM) ? StoreTarget::ZCMEM : memkind;
 
   // unpack edges
   auto edges        = create_buffer<thrust::pair<const edge_t*, size_t>>(num_dims, edges_memkind);
@@ -121,7 +121,7 @@ template <typename exe_policy_t>
 struct HistogrgmDDPointsToBins {
   template <Type::Code CODE, std::enable_if_t<is_candidate<CODE>>* = nullptr>
   int64_t operator()(const exe_policy_t& policy,
-                     Memory::Kind memkind,
+                     StoreTarget memkind,
                      const PhysicalStore& points_store,
                      const std::vector<PhysicalStore>& edge_stores,
                      int64_t* points_to_bins_array)
@@ -134,7 +134,7 @@ struct HistogrgmDDPointsToBins {
 
   template <Type::Code CODE, std::enable_if_t<!is_candidate<CODE>>* = nullptr>
   int64_t operator()(const exe_policy_t&,
-                     Memory::Kind,
+                     StoreTarget,
                      const PhysicalStore&,
                      const std::vector<PhysicalStore>&,
                      int64_t*)
@@ -146,7 +146,7 @@ struct HistogrgmDDPointsToBins {
 
 template <typename exe_policy_t>
 size_t histogramdd_bin_counts(const exe_policy_t& policy,
-                              Memory::Kind memkind,
+                              StoreTarget memkind,
                               int64_t num_points,
                               int64_t num_bins,
                               int64_t* points_to_bins_array,
@@ -167,7 +167,7 @@ size_t histogramdd_bin_counts(const exe_policy_t& policy,
 
 template <typename exe_policy_t, typename weight_t>
 size_t histogramdd_bin_weights(const exe_policy_t& policy,
-                               Memory::Kind memkind,
+                               StoreTarget memkind,
                                int64_t num_points,
                                int64_t num_bins,
                                int64_t* points_to_bins_array,
@@ -207,7 +207,7 @@ template <typename exe_policy_t>
 struct HistogrgmDDBinWeights {
   template <Type::Code CODE, std::enable_if_t<is_candidate<CODE>>* = nullptr>
   size_t operator()(const exe_policy_t& policy,
-                    Memory::Kind memkind,
+                    StoreTarget memkind,
                     int64_t num_points,
                     int64_t num_bins,
                     int64_t* points_to_bins_array,
@@ -229,7 +229,7 @@ struct HistogrgmDDBinWeights {
 
   template <Type::Code CODE, std::enable_if_t<!is_candidate<CODE>>* = nullptr>
   size_t operator()(const exe_policy_t&,
-                    Memory::Kind,
+                    StoreTarget,
                     int64_t,
                     int64_t,
                     int64_t*,
@@ -245,9 +245,7 @@ struct HistogrgmDDBinWeights {
 }  // namespace
 
 template <typename exe_policy_t>
-void histogramdd_using_thrust(TaskContext& context,
-                              const exe_policy_t& policy,
-                              Memory::Kind memkind)
+void histogramdd_using_thrust(TaskContext& context, const exe_policy_t& policy, StoreTarget memkind)
 {
   auto num_args     = context.num_inputs();
   auto points       = context.input(0);

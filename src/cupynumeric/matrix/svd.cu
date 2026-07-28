@@ -38,7 +38,7 @@ static inline void svd_template(DataType valTypeC,
 {
   auto handle = get_cusolver();
 
-  auto a_copy = create_buffer<VAL>(m * n, Memory::Kind::GPU_FB_MEM);
+  auto a_copy = create_buffer<VAL>(m * n, StoreTarget::FBMEM);
   CUPYNUMERIC_CHECK_CUDA(
     cudaMemcpyAsync(a_copy.ptr(0), a, m * n * sizeof(VAL), cudaMemcpyDeviceToDevice, stream));
 
@@ -67,9 +67,9 @@ static inline void svd_template(DataType valTypeC,
                                              &lwork_device,
                                              &lwork_host));
 
-  auto buffer = create_buffer<char>(lwork_device, Memory::Kind::GPU_FB_MEM);
+  auto buffer = create_buffer<char>(lwork_device, StoreTarget::FBMEM);
   std::vector<char> buffer_host(std::max(1ul, lwork_host));
-  auto info = create_buffer<int32_t>(1, Memory::Kind::Z_COPY_MEM);
+  auto info = create_buffer<int32_t>(1, StoreTarget::ZCMEM);
 
   CHECK_CUSOLVER(cusolverDnXgesvd(handle,
                                   nullptr,

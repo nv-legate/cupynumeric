@@ -45,13 +45,13 @@ static inline void solve_template(GetrfBufferSize getrf_buffer_size,
 
   CHECK_CUSOLVER(cusolverDnSetStream(handle, stream));
 
-  auto ipiv = create_buffer<int32_t>(std::min(m, n), Memory::Kind::GPU_FB_MEM);
-  auto info = create_buffer<int32_t>(1, Memory::Kind::Z_COPY_MEM);
+  auto ipiv = create_buffer<int32_t>(std::min(m, n), StoreTarget::FBMEM);
+  auto info = create_buffer<int32_t>(1, StoreTarget::ZCMEM);
   NDBuffer<VAL> buffer;
   int32_t buffer_size;
 
   // copy inputs for in-place compute
-  auto a_copy = create_buffer<VAL>(int64_t(m) * n, Memory::Kind::GPU_FB_MEM);
+  auto a_copy = create_buffer<VAL>(int64_t(m) * n, StoreTarget::FBMEM);
 
   for (int i = 0; i < batchsize; ++i) {
     CUPYNUMERIC_CHECK_CUDA(cudaMemcpyAsync(
@@ -64,7 +64,7 @@ static inline void solve_template(GetrfBufferSize getrf_buffer_size,
 
     if (i == 0) {
       CHECK_CUSOLVER(getrf_buffer_size(handle, m, n, a_copy.ptr(0), m, &buffer_size));
-      buffer = create_buffer<VAL>(buffer_size, Memory::Kind::GPU_FB_MEM);
+      buffer = create_buffer<VAL>(buffer_size, StoreTarget::FBMEM);
     }
 
     CHECK_CUSOLVER(getrf(handle, m, n, a_copy.ptr(0), m, buffer.ptr(0), ipiv.ptr(0), info.ptr(0)));
@@ -99,7 +99,7 @@ static inline void solve_template_batched(GetrfBatched getrfbatched,
   auto cublas_handle = get_cublas();
 
   // copy inputs for in-place compute
-  auto a_copy = create_buffer<VAL>(int64_t(batchsize) * n * n, Memory::Kind::GPU_FB_MEM);
+  auto a_copy = create_buffer<VAL>(int64_t(batchsize) * n * n, StoreTarget::FBMEM);
   CUPYNUMERIC_CHECK_CUDA(cudaMemcpyAsync(
     a_copy.ptr(0), a, sizeof(VAL) * batchsize * n * n, cudaMemcpyDeviceToDevice, stream));
   CUPYNUMERIC_CHECK_CUDA(
@@ -107,16 +107,16 @@ static inline void solve_template_batched(GetrfBatched getrfbatched,
 
   CHECK_CUBLAS(cublasSetStream(cublas_handle, stream));
 
-  NDBuffer<VAL*> aArray = create_buffer<VAL*>(batchsize, legate::Memory::Z_COPY_MEM);
-  NDBuffer<VAL*> bArray = create_buffer<VAL*>(batchsize, legate::Memory::Z_COPY_MEM);
+  NDBuffer<VAL*> aArray = create_buffer<VAL*>(batchsize, StoreTarget::ZCMEM);
+  NDBuffer<VAL*> bArray = create_buffer<VAL*>(batchsize, StoreTarget::ZCMEM);
   for (int i = 0; i < batchsize; ++i) {
     aArray[i] = a_copy.ptr(0) + i * n * n;
     bArray[i] = x + i * n * nrhs;
   }
 
-  auto ipiv = create_buffer<int32_t>(int64_t(n) * batchsize, Memory::Kind::GPU_FB_MEM);
+  auto ipiv = create_buffer<int32_t>(int64_t(n) * batchsize, StoreTarget::FBMEM);
 
-  auto info = create_buffer<int32_t>(batchsize, Memory::Kind::Z_COPY_MEM);
+  auto info = create_buffer<int32_t>(batchsize, StoreTarget::ZCMEM);
   CHECK_CUBLAS(
     getrfbatched(cublas_handle, n, aArray.ptr(0), n, ipiv.ptr(0), info.ptr(0), batchsize));
   CUPYNUMERIC_CHECK_CUDA(cudaStreamSynchronize(stream));

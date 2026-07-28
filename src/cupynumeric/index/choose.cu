@@ -68,7 +68,7 @@ struct ChooseImplBody<VariantKind::GPU, CODE, DIM> {
 
     auto stream = context.get_task_stream();
     if (dense) {
-      auto ch_arr = create_buffer<const VAL*>(choices.size(), legate::Memory::Kind::Z_COPY_MEM);
+      auto ch_arr = create_buffer<const VAL*>(choices.size(), StoreTarget::ZCMEM);
       for (uint32_t idx = 0; idx < choices.size(); ++idx) {
         ch_arr[idx] = choices[idx].ptr(rect);
       }
@@ -77,8 +77,7 @@ struct ChooseImplBody<VariantKind::GPU, CODE, DIM> {
       choose_kernel_dense<VAL>
         <<<blocks, THREADS_PER_BLOCK, 0, stream>>>(outptr, indexptr, ch_arr, volume);
     } else {
-      auto ch_arr =
-        create_buffer<AccessorRO<VAL, DIM>>(choices.size(), legate::Memory::Kind::Z_COPY_MEM);
+      auto ch_arr = create_buffer<AccessorRO<VAL, DIM>>(choices.size(), StoreTarget::ZCMEM);
       for (uint32_t idx = 0; idx < choices.size(); ++idx) {
         ch_arr[idx] = choices[idx];
       }

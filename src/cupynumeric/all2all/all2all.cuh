@@ -318,8 +318,7 @@ template <int DIM_input>
     h_rect_infos[idx].pitches.flatten(h_rects[idx]);
   }
 
-  auto d_rect_infos =
-    create_buffer<LinearizedRectInfo<DIM_input>>(num_ranks, Memory::Kind::GPU_FB_MEM);
+  auto d_rect_infos = create_buffer<LinearizedRectInfo<DIM_input>>(num_ranks, StoreTarget::FBMEM);
 
   CUPYNUMERIC_CHECK_CUDA(cudaMemcpyAsync(
     d_rect_infos.ptr(0), h_rect_infos.data(), info_bytes, cudaMemcpyHostToDevice, stream));
@@ -380,7 +379,7 @@ inline void compute_histogram(const int* samples,
   NDBuffer<int8_t> temp_storage;
 
   if (temp_bytes > 0) {
-    temp_storage = create_buffer<int8_t>(temp_bytes, Memory::Kind::GPU_FB_MEM);
+    temp_storage = create_buffer<int8_t>(temp_bytes, StoreTarget::FBMEM);
   }
 
   cub::DeviceHistogram::HistogramEven(temp_bytes > 0 ? temp_storage.ptr(0) : nullptr,
@@ -487,8 +486,8 @@ template <int DIM_partition>
   // Both buffers are tiny (num_ranks rects total) and each is touched only by a single
   // NCCL operation, so put them in pinned host memory rather than burning FB-resident
   // allocations and a H<->D copy on each.
-  auto partition_rects   = create_buffer<int8_t>(num_ranks * rect_size, Memory::Kind::Z_COPY_MEM);
-  auto local_rect_device = create_buffer<int8_t>(rect_size, Memory::Kind::Z_COPY_MEM);
+  auto partition_rects   = create_buffer<int8_t>(num_ranks * rect_size, StoreTarget::ZCMEM);
+  auto local_rect_device = create_buffer<int8_t>(rect_size, StoreTarget::ZCMEM);
 
   std::memcpy(local_rect_device.ptr(0), &partition_rect, rect_size);
   std::memset(partition_rects.ptr(0), 0, num_ranks * rect_size);
@@ -732,10 +731,8 @@ template <int DIM_input, typename IndexLoaderProvider>
 {
   const int num_ranks = static_cast<int>(context.get_launch_domain().volume());
 
-  auto send_counts_per_rank =
-    create_buffer<unsigned long long>(num_ranks, Memory::Kind::Z_COPY_MEM);
-  auto receive_counts_per_rank =
-    create_buffer<unsigned long long>(num_ranks, Memory::Kind::Z_COPY_MEM);
+  auto send_counts_per_rank    = create_buffer<unsigned long long>(num_ranks, StoreTarget::ZCMEM);
+  auto receive_counts_per_rank = create_buffer<unsigned long long>(num_ranks, StoreTarget::ZCMEM);
   const auto send_counts_per_rank_ptr    = send_counts_per_rank.ptr(0);
   const auto receive_counts_per_rank_ptr = receive_counts_per_rank.ptr(0);
 
@@ -793,7 +790,7 @@ inline void pack_request_positions(const int* target_ranks,
     return;
   }
 
-  auto next_slot = create_buffer<unsigned long long>(num_ranks, Memory::Kind::GPU_FB_MEM);
+  auto next_slot = create_buffer<unsigned long long>(num_ranks, StoreTarget::FBMEM);
   CUPYNUMERIC_CHECK_CUDA(
     cudaMemsetAsync(next_slot.ptr(0), 0, num_ranks * sizeof(unsigned long long), stream));
 
@@ -1318,10 +1315,9 @@ struct RoundSchedule {
   schedule.num_ranks          = static_cast<size_t>(num_ranks);
   schedule.max_elems_per_peer = max_elems_per_peer;
 
-  const size_t n = static_cast<size_t>(num_ranks);
-  schedule.within_round_send_prefix =
-    create_buffer<unsigned long long>(n, Memory::Kind::Z_COPY_MEM);
-  schedule.peer_src_offsets = create_buffer<unsigned long long>(n, Memory::Kind::Z_COPY_MEM);
+  const size_t n                    = static_cast<size_t>(num_ranks);
+  schedule.within_round_send_prefix = create_buffer<unsigned long long>(n, StoreTarget::ZCMEM);
+  schedule.peer_src_offsets         = create_buffer<unsigned long long>(n, StoreTarget::ZCMEM);
   schedule.chunk_send_counts.assign(n, 0);
   schedule.chunk_recv_counts.assign(n, 0);
   schedule.within_round_recv_prefix.assign(n, 0);
@@ -1401,7 +1397,7 @@ inline void fill_round_schedule(RoundSchedule& schedule,
   // Use separate send/recv slots in one tiny pinned-host buffer so the
   // collective is not in-place; the host can then read the result after the
   // mandatory stream sync.
-  auto buf      = create_buffer<unsigned long long>(2, Memory::Kind::Z_COPY_MEM);
+  auto buf      = create_buffer<unsigned long long>(2, StoreTarget::ZCMEM);
   buf.ptr(0)[0] = local_max;
   buf.ptr(0)[1] = 0;
 
@@ -1424,7 +1420,7 @@ inline void fill_round_schedule(RoundSchedule& schedule,
                                         ncclComm_t* nccl_comm,
                                         cudaStream_t stream)
 {
-  auto buf      = create_buffer<uint8_t>(2, Memory::Kind::Z_COPY_MEM);
+  auto buf      = create_buffer<uint8_t>(2, StoreTarget::ZCMEM);
   buf.ptr(0)[0] = local_value ? 1 : 0;
   buf.ptr(0)[1] = 0;
 
@@ -1500,11 +1496,11 @@ void local_gather_and_exchange(
   // so the worst case (all peers max out their per-peer budget) is the
   // same `num_ranks * max_elems_per_peer` total.
   const size_t total_slots         = static_cast<size_t>(num_ranks) * max_elems_per_peer;
-  auto round_request_positions_buf = create_buffer<uint64_t>(total_slots, Memory::Kind::GPU_FB_MEM);
-  auto round_send_offsets          = create_buffer<OffsetT>(total_slots, Memory::Kind::GPU_FB_MEM);
-  auto round_recv_offsets          = create_buffer<OffsetT>(total_slots, Memory::Kind::GPU_FB_MEM);
-  auto send_staging = create_buffer<int8_t>(total_slots * elem_size, Memory::Kind::GPU_FB_MEM);
-  auto recv_staging = create_buffer<int8_t>(total_slots * elem_size, Memory::Kind::GPU_FB_MEM);
+  auto round_request_positions_buf = create_buffer<uint64_t>(total_slots, StoreTarget::FBMEM);
+  auto round_send_offsets          = create_buffer<OffsetT>(total_slots, StoreTarget::FBMEM);
+  auto round_recv_offsets          = create_buffer<OffsetT>(total_slots, StoreTarget::FBMEM);
+  auto send_staging = create_buffer<int8_t>(total_slots * elem_size, StoreTarget::FBMEM);
+  auto recv_staging = create_buffer<int8_t>(total_slots * elem_size, StoreTarget::FBMEM);
 
   for (size_t round = 0; round < schedule.num_rounds; ++round) {
     fill_round_schedule(schedule,

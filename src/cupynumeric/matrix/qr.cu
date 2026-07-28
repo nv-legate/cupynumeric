@@ -48,7 +48,7 @@ static inline void qr_template(GeqrfBufferSize geqrf_buffer_size,
   VAL* q_tmp = q;
   // if m < n:  q is not large enough to make compute inplace -> make tmp buffer
   if (m < n) {
-    auto q_copy = create_buffer<VAL>(int64_t(m) * n, Memory::Kind::GPU_FB_MEM);
+    auto q_copy = create_buffer<VAL>(int64_t(m) * n, StoreTarget::FBMEM);
     q_tmp       = q_copy.ptr(0);
   }
 
@@ -58,8 +58,8 @@ static inline void qr_template(GeqrfBufferSize geqrf_buffer_size,
 
   CHECK_CUSOLVER(cusolverDnSetStream(handle, stream));
 
-  auto tau  = create_buffer<VAL>(k, Memory::Kind::GPU_FB_MEM);
-  auto info = create_buffer<int32_t>(1, Memory::Kind::Z_COPY_MEM);
+  auto tau  = create_buffer<VAL>(k, StoreTarget::FBMEM);
+  auto info = create_buffer<int32_t>(1, StoreTarget::ZCMEM);
 
   // compute and alloc buffer for geqrf
   int32_t lwork_geqrf, lwork_orgqr;
@@ -67,7 +67,7 @@ static inline void qr_template(GeqrfBufferSize geqrf_buffer_size,
   CHECK_CUSOLVER(orgqr_buffer_size(handle, m, n, k, q_tmp, m, tau.ptr(0), &lwork_orgqr));
   int32_t lwork_total = std::max(lwork_geqrf, lwork_orgqr);
 
-  auto buffer = create_buffer<VAL>(lwork_total, Memory::Kind::GPU_FB_MEM);
+  auto buffer = create_buffer<VAL>(lwork_total, StoreTarget::FBMEM);
 
   CHECK_CUSOLVER(
     geqrf(handle, m, n, q_tmp, m, tau.ptr(0), buffer.ptr(0), lwork_total, info.ptr(0)));
